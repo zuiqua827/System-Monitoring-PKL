@@ -51,35 +51,25 @@ class AbsensiPolicy
      */
     public function view(User $user, Absensi $absensi): bool
     {
-        if ($user->hasPermissionTo('absensi.view')) {
-            return true;
-        }
-
-        // Guru can view absensi of students under their guidance
+        // Guru can only view absensi of students under their guidance
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
-            if ($guru !== null) {
-                return $absensi->penempatanPKL->guru_id === $guru->id;
-            }
+            return $guru !== null && $absensi->penempatanPKL->guru_id === $guru->id;
         }
 
         // Siswa can only view their own absensi
         if ($user->hasRole('Siswa')) {
             $siswa = $user->siswa;
-            if ($siswa !== null) {
-                return $absensi->penempatanPKL->siswa_id === $siswa->id;
-            }
+            return $siswa !== null && $absensi->penempatanPKL->siswa_id === $siswa->id;
         }
 
-        // DUDI can only view absensi of students in their company
+        // DUDI can only view absensi of students in their company (primary or mentor)
         if ($user->hasRole('DUDI')) {
-            $dudi = $user->dudi;
-            if ($dudi !== null) {
-                return $absensi->penempatanPKL->dudi_id === $dudi->id;
-            }
+            $dudi = $user->getEffectiveDudi();
+            return $dudi !== null && $absensi->penempatanPKL->dudi_id === $dudi->id;
         }
 
-        return false;
+        return $user->hasPermissionTo('absensi.view');
     }
 
     /**
@@ -129,7 +119,7 @@ class AbsensiPolicy
     }
 
     /**
-     * Verify/validate absensi ability for Guru.
+     * Verify/validate absensi ability for Guru and DUDI.
      */
     public function verify(User $user, Absensi $absensi): bool
     {
@@ -137,10 +127,17 @@ class AbsensiPolicy
             return true;
         }
 
-        if ($user->hasRole('Guru') && $user->hasPermissionTo('absensi.verify')) {
+        if ($user->hasRole('Guru')) {
             $guru = $user->guru;
             if ($guru !== null) {
                 return $absensi->penempatanPKL->guru_id === $guru->id;
+            }
+        }
+
+        if ($user->hasRole('DUDI')) {
+            $dudi = $user->getEffectiveDudi();
+            if ($dudi !== null) {
+                return $absensi->penempatanPKL->dudi_id === $dudi->id;
             }
         }
 

@@ -18,7 +18,7 @@ class SiswaController extends Controller
 
     public function index(Request $request): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()?->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }
@@ -43,7 +43,7 @@ class SiswaController extends Controller
 
     public function show(int $id): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()?->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }

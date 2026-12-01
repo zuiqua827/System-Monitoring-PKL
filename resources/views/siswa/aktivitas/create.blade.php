@@ -29,11 +29,29 @@
                     <p class="mt-1 text-sm text-slate-500">Isi detail aktivitas yang dilakukan</p>
                 </div>
                 <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+                    @php
+                        $tz = config('pkl.absensi.timezone', 'Asia/Jakarta');
+                        $todayStr = \Carbon\Carbon::today($tz)->format('Y-m-d');
+                        $maxBackdate = max(0, (int) config('pkl.aktivitas.max_backdate_days', 2));
+                        $minDateStr = \Carbon\Carbon::today($tz)->subDays($maxBackdate)->format('Y-m-d');
+                    @endphp
                     <div class="bg-white p-5">
                         <label for="tanggal" class="block text-sm font-semibold text-slate-700">Tanggal <span class="text-red-500">*</span></label>
-                        <input type="date" id="tanggal" name="tanggal" value="{{ \Carbon\Carbon::now(config('app.timezone'))->format('Y-m-d') }}" readonly
-                               class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-500 shadow-sm transition cursor-not-allowed focus:outline-none">
+                        <input type="date" id="tanggal" name="tanggal" value="{{ old('tanggal', $todayStr) }}" min="{{ $minDateStr }}" max="{{ $todayStr }}" required
+                               class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        @if($maxBackdate > 0)
+                            <p class="mt-1 text-xs text-slate-400">Toleransi pengisian mundur hingga H-{{ $maxBackdate }} (wajib isi alasan keterlambatan).</p>
+                        @endif
                         @error('tanggal')
+                            <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div id="alasan-terlambat-wrapper" class="bg-white p-5 sm:col-span-2 {{ old('tanggal', $todayStr) < $todayStr ? '' : 'hidden' }}">
+                        <label for="alasan_terlambat" class="block text-sm font-semibold text-slate-700">Alasan Keterlambatan Pengisian <span class="text-red-500">*</span></label>
+                        <textarea id="alasan_terlambat" name="alasan_terlambat" rows="2"
+                                  class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm placeholder-slate-400 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+                                  placeholder="Jelaskan alasan mengisi kegiatan di luar hari ini">{{ old('alasan_terlambat') }}</textarea>
+                        @error('alasan_terlambat')
                             <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                         @enderror
                     </div>
@@ -127,9 +145,12 @@
                 <a href="{{ route('siswa.aktivitas.index') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-card-sm transition hover:bg-slate-50">
                     Batal
                 </a>
-                <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-card-sm transition hover:bg-blue-700">
+                <button type="submit" name="action" value="draft" class="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-2.5 text-sm font-semibold text-blue-700 shadow-card-sm transition hover:bg-blue-100">
+                    Simpan Draft
+                </button>
+                <button type="submit" name="action" value="submit" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-card-sm transition hover:bg-blue-700">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                    Simpan
+                    Simpan & Kirim Validasi
                 </button>
             </div>
         </form>
@@ -366,6 +387,15 @@ document.addEventListener('DOMContentLoaded', function() {
         
         closeCameraModal();
     });
+});
+document.getElementById('tanggal')?.addEventListener('change', function(e) {
+    const wrapper = document.getElementById('alasan-terlambat-wrapper');
+    if (!wrapper) return;
+    if (e.target.value && e.target.value < '{{ $todayStr }}') {
+        wrapper.classList.remove('hidden');
+    } else {
+        wrapper.classList.add('hidden');
+    }
 });
 </script>
 @endpush

@@ -78,13 +78,13 @@
                 @if($absensi->foto_masuk)
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Foto Masuk</p>
-                    <img src="{{ asset('storage/' . $absensi->foto_masuk) }}" alt="Foto Masuk" class="mt-1 max-w-xs rounded-xl shadow-sm ring-1 ring-slate-200">
+                    <img src="{{ route('absensi.foto', [$absensi->id, 'masuk']) }}" alt="Foto Masuk" class="mt-1 max-w-xs rounded-xl shadow-sm ring-1 ring-slate-200">
                 </div>
                 @endif
                 @if($absensi->foto_pulang)
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Foto Pulang</p>
-                    <img src="{{ asset('storage/' . $absensi->foto_pulang) }}" alt="Foto Pulang" class="mt-1 max-w-xs rounded-xl shadow-sm ring-1 ring-slate-200">
+                    <img src="{{ route('absensi.foto', [$absensi->id, 'pulang']) }}" alt="Foto Pulang" class="mt-1 max-w-xs rounded-xl shadow-sm ring-1 ring-slate-200">
                 </div>
                 @endif
                 <div class="bg-white px-6 py-4 sm:col-span-2">

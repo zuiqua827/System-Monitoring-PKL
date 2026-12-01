@@ -84,15 +84,33 @@ interface AktivitasServiceInterface
     public function submit(Aktivitas $aktivitas): Aktivitas;
 
     /**
-     * Validate (approve/reject) an aktivitas as a guru.
+     * Validate (approve/reject) an aktivitas as a guru or DUDI.
      *
      * @param array<string, mixed> $data
      */
     public function validateAktivitas(Aktivitas $aktivitas, array $data): Aktivitas;
 
     /**
+     * Bulk validate aktivitas for a specific DUDI.
+     *
+     * @param list<int> $aktivitasIds
+     */
+    public function bulkValidateByDudi(
+        int $dudiId,
+        array $aktivitasIds,
+        string $status,
+        ?string $catatan,
+        int $validatorUserId,
+    ): int;
+
+    /**
      * Get today's absensi untuk pengecekan sudah checkin.
      */
     public function hasCheckedInToday(int $penempatanPklId): bool;
+
+    /**
+     * Cek apakah siswa sudah check-in pada tanggal tertentu.
+     */
+    public function hasCheckedInOnDate(int $penempatanPklId, string $date): bool;
 }
 

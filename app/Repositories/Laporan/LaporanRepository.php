@@ -141,8 +141,44 @@ class LaporanRepository implements LaporanRepositoryInterface
 
     public function getAbsensiSummaryStats(array $filters): array
     {
-        $data = $this->getAbsensiService()->getLaporanAbsensiData($filters);
-        return $data['stats'];
+        $query = \App\Models\Absensi::query();
+
+        $this->applyAbsensiFilters($query, $filters);
+
+        $onlyValidated = (bool) config('pkl.rekap.only_validated', true);
+        $hadirExpr = $onlyValidated
+            ? 'SUM(CASE WHEN status = "hadir" AND status_validasi = "disetujui" THEN 1 ELSE 0 END) as hadir'
+            : 'SUM(CASE WHEN status = "hadir" THEN 1 ELSE 0 END) as hadir';
+        $terlambatExpr = $onlyValidated
+            ? 'SUM(CASE WHEN status = "terlambat" AND status_validasi = "disetujui" THEN 1 ELSE 0 END) as terlambat'
+            : 'SUM(CASE WHEN status = "terlambat" THEN 1 ELSE 0 END) as terlambat';
+
+        $stats = $query->selectRaw("
+            COUNT(DISTINCT penempatan_pkl_id) as total_siswa,
+            COUNT(*) as total_absensi,
+            {$hadirExpr},
+            {$terlambatExpr},
+            SUM(CASE WHEN status = \"izin\" THEN 1 ELSE 0 END) as izin,
+            SUM(CASE WHEN status = \"sakit\" THEN 1 ELSE 0 END) as sakit,
+            SUM(CASE WHEN status = \"alpha\" THEN 1 ELSE 0 END) as alpha
+        ")->first();
+
+        if (!$stats) {
+            return [
+                'total_siswa' => 0, 'total_absensi' => 0, 'hadir' => 0,
+                'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpha' => 0,
+            ];
+        }
+
+        return [
+            'total_siswa' => (int) $stats->total_siswa,
+            'total_absensi' => (int) $stats->total_absensi,
+            'hadir' => (int) $stats->hadir,
+            'terlambat' => (int) $stats->terlambat,
+            'izin' => (int) $stats->izin,
+            'sakit' => (int) $stats->sakit,
+            'alpha' => (int) $stats->alpha,
+        ];
     }
 
     public function getAbsensiExportQuery(array $filters): \Illuminate\Database\Eloquent\Builder|AbsensiExportStreamer|iterable
@@ -399,6 +435,9 @@ class LaporanRepository implements LaporanRepositoryInterface
             if (!empty($filters['guru_id'])) {
                 $q->where('guru_id', $filters['guru_id']);
             }
+            if (!empty($filters['siswa_id'])) {
+                $q->where('siswa_id', $filters['siswa_id']);
+            }
             if (!empty($filters['dudi_id'])) {
                 $q->where('dudi_id', $filters['dudi_id']);
             }
@@ -456,9 +495,9 @@ class LaporanRepository implements LaporanRepositoryInterface
         $stats = $query->selectRaw('
             COUNT(DISTINCT penempatan_pkl_id) as total_siswa,
             COUNT(*) as total_aktivitas,
-            SUM(CASE WHEN status = "pending" THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN status = "approved" THEN 1 ELSE 0 END) as approved,
-            SUM(CASE WHEN status = "rejected" THEN 1 ELSE 0 END) as rejected
+            SUM(CASE WHEN status = "menunggu_validasi" THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN status = "disetujui" THEN 1 ELSE 0 END) as approved,
+            SUM(CASE WHEN status = "ditolak" THEN 1 ELSE 0 END) as rejected
         ')->first();
 
         if (!$stats) {
@@ -591,6 +630,9 @@ class LaporanRepository implements LaporanRepositoryInterface
             if (!empty($filters['guru_id'])) {
                 $q->where('guru_id', $filters['guru_id']);
             }
+            if (!empty($filters['siswa_id'])) {
+                $q->where('siswa_id', $filters['siswa_id']);
+            }
             if (!empty($filters['dudi_id'])) {
                 $q->where('dudi_id', $filters['dudi_id']);
             }
@@ -684,6 +726,9 @@ class LaporanRepository implements LaporanRepositoryInterface
         $query->whereHas('penempatanPKL', function ($q) use ($filters) {
             if (!empty($filters['guru_id'])) {
                 $q->where('guru_id', $filters['guru_id']);
+            }
+            if (!empty($filters['siswa_id'])) {
+                $q->where('siswa_id', $filters['siswa_id']);
             }
             if (!empty($filters['dudi_id'])) {
                 $q->where('dudi_id', $filters['dudi_id']);

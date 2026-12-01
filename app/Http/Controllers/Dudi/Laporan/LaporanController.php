@@ -187,7 +187,7 @@ class LaporanController extends Controller
         }
 
         $filters = $request->only([
-            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id', 'status', 'search',
+            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id', 'status', 'search',
         ]);
         $report = $this->laporanService->getDudiSiswaPdfReport($user->dudi->id, $filters);
 
@@ -223,7 +223,7 @@ class LaporanController extends Controller
         }
 
         $filters = $request->only([
-            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id',
+            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
         $export = $this->laporanService->getDudiAbsensiExport($user->dudi->id, $filters);
@@ -251,7 +251,7 @@ class LaporanController extends Controller
         }
 
         $filters = $request->only([
-            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id',
+            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
         $report = $this->laporanService->getDudiAbsensiPdfReport($user->dudi->id, $filters);
@@ -289,7 +289,7 @@ class LaporanController extends Controller
         }
 
         $filters = $request->only([
-            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id',
+            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
         $export = $this->laporanService->getDudiAktivitasExport($user->dudi->id, $filters);
@@ -317,7 +317,7 @@ class LaporanController extends Controller
         }
 
         $filters = $request->only([
-            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id',
+            'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
         $report = $this->laporanService->getDudiAktivitasPdfReport($user->dudi->id, $filters);

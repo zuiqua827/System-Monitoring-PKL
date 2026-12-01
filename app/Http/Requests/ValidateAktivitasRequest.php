@@ -31,6 +31,7 @@ class ValidateAktivitasRequest extends FormRequest
     {
         return [
             'status' => ['required', 'string', 'in:disetujui,ditolak'],
+            'catatan_reviewer' => ['nullable', 'string', 'max:1000'],
             'catatan_guru' => ['nullable', 'string', 'max:1000'],
         ];
     }
@@ -44,6 +45,7 @@ class ValidateAktivitasRequest extends FormRequest
     {
         return [
             'status' => 'Status Validasi',
+            'catatan_reviewer' => 'Catatan DUDI',
             'catatan_guru' => 'Catatan Guru',
         ];
     }

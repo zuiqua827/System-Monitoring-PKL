@@ -8,6 +8,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -144,6 +145,23 @@ class User extends Authenticatable implements PasskeyUser
     public function dudi(): HasOne
     {
         return $this->hasOne(Dudi::class);
+    }
+
+    /** @return BelongsToMany<Dudi, $this> */
+    public function dudiPembimbing(): BelongsToMany
+    {
+        return $this->belongsToMany(Dudi::class, 'dudi_users')
+            ->withPivot('jabatan')
+            ->withTimestamps();
+    }
+
+    /**
+     * Resolve the DUDI associated with this user, supporting both primary owner (dudi.user_id)
+     * and additional mentors (dudi_users pivot).
+     */
+    public function getEffectiveDudi(): ?Dudi
+    {
+        return $this->dudi ?? $this->dudiPembimbing()->first();
     }
 
     /**

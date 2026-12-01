@@ -6,6 +6,8 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
  * Validation rules for creating a new Aktivitas.
@@ -27,9 +29,23 @@ class StoreAktivitasRequest extends FormRequest
      */
     public function rules(): array
     {
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $maxBackdateDays = max(0, (int) config('pkl.aktivitas.max_backdate_days', 2));
+        $today = Carbon::today($timezone)->toDateString();
+        $minDate = Carbon::today($timezone)->subDays($maxBackdateDays)->toDateString();
+
         return [
             'penempatan_pkl_id' => ['required', 'integer', 'exists:penempatan_pkl,id'],
-            'tanggal' => ['required', 'date', 'date_equals:today'],
+            'tanggal' => ['required', 'date', "after_or_equal:{$minDate}", "before_or_equal:{$today}"],
+            'alasan_terlambat' => [
+                Rule::requiredIf(function () use ($today): bool {
+                    $tanggalInput = $this->input('tanggal');
+                    return is_string($tanggalInput) && $tanggalInput !== '' && $tanggalInput < $today;
+                }),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
             'jam_mulai' => ['nullable'],
             'jam_selesai' => ['nullable', 'after_or_equal:jam_mulai'],
             'judul' => ['required', 'string', 'max:255'],
@@ -73,6 +89,9 @@ class StoreAktivitasRequest extends FormRequest
             'foto_kegiatan.image' => 'Foto kegiatan harus berupa gambar.',
             'foto_kegiatan.mimes' => 'Foto kegiatan harus berformat jpeg, jpg, atau png.',
             'foto_kegiatan.max' => 'Foto kegiatan maksimal 2 MB.',
+            'tanggal.after_or_equal' => 'Tanggal pengisian kegiatan maksimal mundur ' . max(0, (int) config('pkl.aktivitas.max_backdate_days', 2)) . ' hari dari hari ini.',
+            'tanggal.before_or_equal' => 'Tanggal kegiatan tidak boleh melebihi hari ini.',
+            'alasan_terlambat.required' => 'Alasan keterlambatan wajib diisi untuk pengisian kegiatan di luar hari ini.',
         ];
     }
 }

@@ -24,7 +24,7 @@ class PengajuanKetidakhadiranController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        $dudi = $user->dudi;
+        $dudi = $user?->getEffectiveDudi();
 
         if ($dudi === null) {
             abort(403, 'Data DUDI tidak ditemukan.');
@@ -46,7 +46,7 @@ class PengajuanKetidakhadiranController extends Controller
 
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        $dudi = $user->dudi;
+        $dudi = $user?->getEffectiveDudi();
 
         if ($dudi === null) {
             abort(403, 'Data DUDI tidak ditemukan.');
@@ -68,7 +68,7 @@ class PengajuanKetidakhadiranController extends Controller
 
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        $dudi = $user->dudi;
+        $dudi = $user?->getEffectiveDudi();
 
         // Authorization
         if ($dudi === null || $pengajuan->penempatanPKL->dudi_id !== $dudi->id) {

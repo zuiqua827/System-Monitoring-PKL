@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $tanggal
  * @property string $status
  * @property string|null $mode_kerja
+ * @property string $status_validasi
  * @property Carbon|null $jam_masuk
  * @property Carbon|null $jam_keluar
  * @property string|null $device
@@ -31,11 +32,18 @@ use Illuminate\Support\Carbon;
  * @property float|null $accuracy
  * @property bool $lokasi_valid
  * @property bool $validasi_lokasi_aktif
+ * @property bool $di_luar_radius
+ * @property bool $gps_tidak_tersedia
+ * @property bool $foto_mencurigakan
+ * @property string|null $catatan_keamanan
  * @property string|null $foto_masuk
  * @property string|null $foto_pulang
  * @property string|null $lokasi_masuk
  * @property string|null $lokasi_pulang
  * @property string|null $keterangan
+ * @property int|null $validated_by
+ * @property Carbon|null $validated_at
+ * @property string|null $catatan_validasi
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -57,8 +65,10 @@ class Absensi extends Model
         'tanggal',
         'status',
         'mode_kerja',
+        'status_validasi',
         'jam_masuk',
         'jam_keluar',
+        'lupa_checkout',
         'device',
         'browser',
         'ip_address',
@@ -71,11 +81,21 @@ class Absensi extends Model
         'accuracy',
         'lokasi_valid',
         'validasi_lokasi_aktif',
+        'di_luar_radius',
+        'gps_tidak_tersedia',
+        'foto_mencurigakan',
+        'catatan_keamanan',
         'foto_masuk',
         'foto_pulang',
         'lokasi_masuk',
         'lokasi_pulang',
         'keterangan',
+        'validated_by',
+        'validated_at',
+        'dieskalasi_pada',
+        'auto_approved',
+        'catatan_validasi',
+        'riwayat_penolakan',
     ];
 
     /**
@@ -102,6 +122,15 @@ class Absensi extends Model
             'accuracy' => 'decimal:2',
             'lokasi_valid' => 'boolean',
             'validasi_lokasi_aktif' => 'boolean',
+            'di_luar_radius' => 'boolean',
+            'gps_tidak_tersedia' => 'boolean',
+            'foto_mencurigakan' => 'boolean',
+            'validated_by' => 'integer',
+            'validated_at' => 'datetime',
+            'dieskalasi_pada' => 'datetime',
+            'lupa_checkout' => 'boolean',
+            'auto_approved' => 'boolean',
+            'riwayat_penolakan' => 'array',
             'deleted_at' => 'datetime',
         ];
     }
@@ -129,16 +158,6 @@ class Absensi extends Model
         return $this->belongsTo(PenempatanPKL::class, 'penempatan_pkl_id', 'id');
     }
 
-
-    /**
-     * Get separated check-in and check-out status details.
-     *
-     * @param \App\Models\Dudi|null $dudi
-     * @return array{
-     *     check_in: array{time: string|null, status: string, badge_color: string, is_valid: bool},
-     *     check_out: array{time: string|null, status: string, badge_color: string, is_valid: bool}
-     * }
-     */
     public function getPresensiStatusDetails(?\App\Models\Dudi $dudi = null): array
     {
         return app(\App\Services\Interfaces\AbsensiServiceInterface::class)->getPresensiStatusDetails($this, $dudi);
@@ -158,6 +177,12 @@ class Absensi extends Model
     public function getCheckOutStatus(?\App\Models\Dudi $dudi = null): string
     {
         return $this->getPresensiStatusDetails($dudi)['check_out']['status'];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function validatedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'validated_by');
     }
 }
 

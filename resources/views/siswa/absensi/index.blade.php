@@ -135,6 +135,15 @@
                                     </div>
 
                                     <div id="camera-status" class="mt-2 text-sm" style="display: none;"></div>
+                                    <div id="network-warning" class="mt-2 hidden rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800"></div>
+                                    <div id="https-warning" class="mt-2 hidden rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">
+                                        Kamera dan GPS memerlukan koneksi HTTPS yang aman. Pastikan aplikasi diakses melalui <strong>https://</strong>.
+                                    </div>
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        <button type="button" id="btn-retry-gps" class="hidden min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
+                                            Coba Lagi GPS
+                                        </button>
+                                    </div>
 
                                     <div class="mt-3 flex flex-wrap items-center gap-2">
                                         <button type="button" id="btn-capture" class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700" style="display: none;">
@@ -403,7 +412,55 @@
                     document.getElementById('camera-form').submit();
                 }
             });
+
+            const httpsWarn = document.getElementById('https-warning');
+            if (httpsWarn && location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                httpsWarn.classList.remove('hidden');
+            }
+
+            const retryGpsBtn = document.getElementById('btn-retry-gps');
+            if (retryGpsBtn) {
+                retryGpsBtn.classList.remove('hidden');
+                retryGpsBtn.classList.add('inline-flex');
+                retryGpsBtn.onclick = function() {
+                    if (camera && typeof camera.getLocation === 'function') {
+                        camera.getLocation().catch(function() {});
+                    }
+                };
+            }
         };
+
+        const netWarn = document.getElementById('network-warning');
+        window.addEventListener('offline', function() {
+            if (netWarn) {
+                netWarn.textContent = 'Koneksi internet terputus. Foto Anda tetap tersimpan di layar, silakan kirim saat koneksi kembali.';
+                netWarn.classList.remove('hidden');
+            }
+        });
+        window.addEventListener('online', function() {
+            if (netWarn) netWarn.classList.add('hidden');
+        });
+
+        const gpsStatus = document.getElementById('gps-status');
+        const gpsLat = document.getElementById('gps-lat');
+        const gpsLng = document.getElementById('gps-lng');
+        const gpsAccuracy = document.getElementById('gps-accuracy');
+
+        setInterval(function() {
+            if (!camera) return;
+
+            const lat = document.getElementById('latitude').value;
+            const lng = document.getElementById('longitude').value;
+            const acc = document.getElementById('accuracy').value;
+
+            if (lat) {
+                gpsLat.textContent = parseFloat(lat).toFixed(6);
+                gpsLng.textContent = parseFloat(lng).toFixed(6);
+                gpsAccuracy.textContent = acc ? parseFloat(acc).toFixed(0) + 'm' : '-';
+                gpsStatus.textContent = '✅ Lokasi terdeteksi';
+                gpsStatus.className = 'font-medium text-emerald-600';
+            }
+        }, 2000);
 
         function closeCamera() {
             if (camera) {

@@ -86,6 +86,7 @@ interface AbsensiRepositoryInterface extends BaseRepositoryInterface
         string $sortBy = 'tanggal',
         string $sortDirection = 'desc',
         int $perPage = 15,
+        ?string $statusValidasi = null,
     ): LengthAwarePaginator;
 
     /**

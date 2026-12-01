@@ -70,6 +70,10 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                 $fotoPath = $data['foto_kegiatan']->store('aktivitas', 'public');
             }
 
+            $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+            $tanggalAktivitas = \Illuminate\Support\Carbon::parse($data['tanggal'], $timezone);
+            $terlambatDiisi = $tanggalAktivitas->lt(\Illuminate\Support\Carbon::today($timezone));
+
             return $this->aktivitasRepository->create([
                 'penempatan_pkl_id' => $data['penempatan_pkl_id'],
                 'tanggal' => $data['tanggal'],
@@ -82,6 +86,8 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                 'solusi' => $data['solusi'] ?? null,
                 'foto_kegiatan' => $fotoPath,
                 'status' => AktivitasStatus::DRAFT->value,
+                'terlambat_diisi' => $terlambatDiisi,
+                'alasan_terlambat' => $terlambatDiisi ? ($data['alasan_terlambat'] ?? null) : null,
             ]);
         });
 
@@ -96,7 +102,7 @@ class AktivitasService extends Service implements AktivitasServiceInterface
         /** @var Aktivitas $updated */
         $updated = $this->transaction(function () use ($aktivitas, $data): Model {
             $updateData = [
-                'tanggal' => $data['tanggal'],
+                'tanggal' => $data['tanggal'] ?? $aktivitas->tanggal,
                 'jam_mulai' => $data['jam_mulai'] ?? null,
                 'jam_selesai' => $data['jam_selesai'] ?? null,
                 'judul' => $data['judul'],
@@ -104,6 +110,7 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                 'hasil' => $data['hasil'] ?? null,
                 'kendala' => $data['kendala'] ?? null,
                 'solusi' => $data['solusi'] ?? null,
+                'alasan_terlambat' => $data['alasan_terlambat'] ?? $aktivitas->alasan_terlambat,
             ];
 
             // Handle photo upload (replace existing)
@@ -206,14 +213,24 @@ public function destroy(Aktivitas $aktivitas): bool
     {
         /** @var Aktivitas $updated */
         $updated = $this->transaction(function () use ($aktivitas): Model {
-            if ($aktivitas->status !== AktivitasStatus::DRAFT->value) {
+            if (!in_array($aktivitas->status, [AktivitasStatus::DRAFT->value, AktivitasStatus::DITOLAK->value], true)) {
                 throw new \RuntimeException('Aktivitas sudah dikirim dan tidak dapat dikirim ulang.');
             }
 
             return $this->aktivitasRepository->update($aktivitas, [
                 'status' => AktivitasStatus::MENUNGGU_VALIDASI->value,
+                'dikirim_pada' => now(),
             ]);
         });
+
+        $updated->loadMissing(['penempatanPKL.siswa', 'penempatanPKL.dudi']);
+        app(PklNotificationService::class)->notifyDudiMentors(
+            $updated->penempatanPKL?->dudi,
+            'Aktivitas Menunggu Validasi',
+            'Siswa ' . ($updated->penempatanPKL?->siswa?->nama ?? '-') . ' mengirim kegiatan "' . $updated->judul . '" untuk divalidasi.',
+            'info',
+            ['jenis' => 'aktivitas_menunggu_validasi', 'aktivitas_id' => $updated->id],
+        );
 
         return $updated;
     }
@@ -234,13 +251,49 @@ public function destroy(Aktivitas $aktivitas): bool
                 throw new \RuntimeException('Status validasi harus "Disetujui" atau "Ditolak".');
             }
 
-            return $this->aktivitasRepository->update($aktivitas, [
+            $user = Auth::user();
+            $catatan = $data['catatan_reviewer'] ?? $data['catatan_guru'] ?? null;
+            $isDudi = $user !== null && $user->hasRole('DUDI');
+
+            $riwayat = is_array($aktivitas->riwayat_penolakan) ? $aktivitas->riwayat_penolakan : [];
+            if ($status === AktivitasStatus::DITOLAK->value) {
+                $riwayat[] = [
+                    'tanggal' => now()->toIso8601String(),
+                    'oleh' => $user?->name ?? ($isDudi ? 'DUDI' : 'Guru'),
+                    'role' => $isDudi ? 'DUDI' : 'Guru',
+                    'catatan' => $catatan,
+                ];
+            }
+
+            $payload = [
                 'status' => $status,
-                'catatan_guru' => $data['catatan_guru'] ?? null,
-                'validated_by' => Auth::id(),
-                'validated_at' => now(),
-            ]);
+                'rejected_reason' => $status === AktivitasStatus::DITOLAK->value ? $catatan : $aktivitas->rejected_reason,
+                'riwayat_penolakan' => $riwayat !== [] ? $riwayat : null,
+            ];
+
+            if ($isDudi) {
+                $payload['catatan_reviewer'] = $catatan;
+                $payload['approved_by'] = $user->id;
+                $payload['approved_at'] = now();
+            } else {
+                $payload['catatan_guru'] = $catatan;
+                $payload['validated_by'] = Auth::id();
+                $payload['validated_at'] = now();
+            }
+
+            return $this->aktivitasRepository->update($aktivitas, $payload);
         });
+
+        if ($updated->status === AktivitasStatus::DITOLAK->value) {
+            $updated->loadMissing(['penempatanPKL.siswa.user']);
+            app(PklNotificationService::class)->notifyUser(
+                $updated->penempatanPKL?->siswa?->user,
+                'Aktivitas Ditolak',
+                'Aktivitas "' . $updated->judul . '" ditolak. Alasan: ' . ($updated->rejected_reason ?? '-'),
+                'danger',
+                ['jenis' => 'aktivitas_ditolak', 'aktivitas_id' => $updated->id],
+            );
+        }
 
         return $updated;
     }
@@ -248,12 +301,55 @@ public function destroy(Aktivitas $aktivitas): bool
     /**
      * {@inheritDoc}
      */
+    public function bulkValidateByDudi(
+        int $dudiId,
+        array $aktivitasIds,
+        string $status,
+        ?string $catatan,
+        int $validatorUserId,
+    ): int {
+        if (!in_array($status, [AktivitasStatus::DISETUJUI->value, AktivitasStatus::DITOLAK->value], true)) {
+            throw new \RuntimeException('Status validasi harus "Disetujui" atau "Ditolak".');
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $aktivitasIds)));
+        if ($ids === []) {
+            return 0;
+        }
+
+        return (int) $this->transaction(function () use ($dudiId, $ids, $status, $catatan, $validatorUserId): int {
+            return Aktivitas::query()
+                ->whereIn('id', $ids)
+                ->where('status', AktivitasStatus::MENUNGGU_VALIDASI->value)
+                ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
+                    $q->where('dudi_id', $dudiId);
+                })
+                ->update([
+                    'status' => $status,
+                    'catatan_reviewer' => $catatan,
+                    'rejected_reason' => $status === AktivitasStatus::DITOLAK->value ? $catatan : null,
+                    'approved_by' => $validatorUserId,
+                    'approved_at' => now(),
+                ]);
+        });
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function hasCheckedInToday(int $penempatanPklId): bool
+    {
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+
+        return $this->hasCheckedInOnDate($penempatanPklId, now($timezone)->toDateString());
+    }
+
+    public function hasCheckedInOnDate(int $penempatanPklId, string $date): bool
     {
         /** @var \App\Models\Absensi|null $absensi */
         $absensi = \App\Models\Absensi::query()
             ->where('penempatan_pkl_id', $penempatanPklId)
-            ->whereDate('tanggal', now()->toDateString())
+            ->whereDate('tanggal', $date)
             ->whereNotNull('jam_masuk')
             ->first();
 

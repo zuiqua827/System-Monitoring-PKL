@@ -71,7 +71,7 @@ class AktivitasController extends Controller
     /**
      * Show the form for creating a new aktivitas.
      */
-    public function create(): View
+    public function create(): View|RedirectResponse
     {
         $this->authorize('create', Aktivitas::class);
 
@@ -85,12 +85,26 @@ class AktivitasController extends Controller
             abort(403, 'Data siswa tidak ditemukan.');
         }
 
-        $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
+        $penempatanAktif = PenempatanPKL::with('periodePKL')
+            ->where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
+            ->orderByDesc('id')
             ->first();
 
         if ($penempatanAktif === null) {
             abort(403, 'Anda tidak memiliki penempatan PKL yang aktif.');
+        }
+
+        if ($penempatanAktif->periodePKL !== null && strtolower((string) $penempatanAktif->periodePKL->status) !== 'aktif') {
+            abort(403, 'Periode PKL Anda telah berakhir.');
+        }
+
+        $maxBackdateDays = max(0, (int) config('pkl.aktivitas.max_backdate_days', 2));
+
+        if ($maxBackdateDays === 0 && config('pkl.aktivitas.require_check_in', true) && !$this->aktivitasService->hasCheckedInToday($penempatanAktif->id)) {
+            return redirect()
+                ->route('siswa.absensi.index')
+                ->with('error', 'Anda harus melakukan presensi masuk (Check In) hari ini terlebih dahulu sebelum mengisi kegiatan.');
         }
 
         return view('siswa.aktivitas.create', compact('penempatanAktif', 'siswa'));
@@ -106,16 +120,30 @@ class AktivitasController extends Controller
         try {
             $data = $request->validated();
 
+            if (config('pkl.aktivitas.require_check_in', true) && !$this->aktivitasService->hasCheckedInOnDate((int) $data['penempatan_pkl_id'], (string) $data['tanggal'])) {
+                return redirect()
+                    ->route('siswa.absensi.index')
+                    ->with('error', 'Anda harus memiliki presensi masuk (Check In) pada tanggal tersebut sebelum mengisi kegiatan.');
+            }
+
             // Handle photo upload
             if ($request->hasFile('foto_kegiatan')) {
                 $data['foto_kegiatan'] = $request->file('foto_kegiatan');
             }
 
-            $this->aktivitasService->store($data);
+            $aktivitas = $this->aktivitasService->store($data);
+
+            if ($request->input('action') === 'submit') {
+                $this->aktivitasService->submit($aktivitas);
+
+                return redirect()
+                    ->route('siswa.aktivitas.index')
+                    ->with('success', 'Aktivitas berhasil disimpan dan dikirim untuk divalidasi.');
+            }
 
             return redirect()
                 ->route('siswa.aktivitas.index')
-                ->with('success', 'Aktivitas berhasil ditambahkan.');
+                ->with('success', 'Aktivitas berhasil disimpan sebagai draft.');
         } catch (\Exception $e) {
             Log::error('Siswa tambah aktivitas gagal: ' . $e->getMessage());
 
@@ -182,7 +210,15 @@ class AktivitasController extends Controller
                 $data['foto_kegiatan'] = $request->file('foto_kegiatan');
             }
 
-            $this->aktivitasService->update($aktivitas, $data);
+            $updated = $this->aktivitasService->update($aktivitas, $data);
+
+            if ($request->input('action') === 'submit') {
+                $this->aktivitasService->submit($updated);
+
+                return redirect()
+                    ->route('siswa.aktivitas.index')
+                    ->with('success', 'Revisi aktivitas berhasil disimpan dan dikirim ulang untuk divalidasi.');
+            }
 
             return redirect()
                 ->route('siswa.aktivitas.index')

@@ -195,6 +195,10 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::get('/laporan/aktivitas/export/excel', [\App\Http\Controllers\Admin\Laporan\LaporanController::class, 'exportAktivitasExcel'])->name('laporan.aktivitas.export.excel');
     Route::get('/laporan/aktivitas/export/pdf', [\App\Http\Controllers\Admin\Laporan\LaporanController::class, 'exportAktivitasPdf'])->name('laporan.aktivitas.export.pdf');
     Route::get('/laporan/penilaian', [\App\Http\Controllers\Admin\Laporan\LaporanController::class, 'penilaian'])->name('laporan.penilaian');
+
+    // Kelengkapan Data Master & Import Massal
+    Route::get('/kelengkapan-data', [\App\Http\Controllers\Admin\KelengkapanDataController::class, 'index'])->name('kelengkapan.index');
+    Route::post('/kelengkapan-data/import', [\App\Http\Controllers\Admin\KelengkapanDataController::class, 'import'])->name('kelengkapan.import');
 });
 
 /*
@@ -267,8 +271,11 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     Route::get('/rekap-bulanan', [DudiRekapBulananController::class, 'index'])->name('rekap-bulanan.index');
     Route::get('/siswa/{siswa}/rekap-bulanan', [DudiRekapBulananController::class, 'show'])->name('siswa.rekap-bulanan');
     Route::get('/absensi', [\App\Http\Controllers\Dudi\AbsensiController::class, 'index'])->name('absensi.index');
+    Route::post('/absensi/bulk-verify', [\App\Http\Controllers\Dudi\AbsensiController::class, 'bulkVerify'])->name('absensi.bulk-verify');
     Route::get('/absensi/{id}', [\App\Http\Controllers\Dudi\AbsensiController::class, 'show'])->name('absensi.show');
+    Route::post('/absensi/{id}/verify', [\App\Http\Controllers\Dudi\AbsensiController::class, 'verify'])->name('absensi.verify');
     Route::get('/aktivitas', [\App\Http\Controllers\Dudi\AktivitasController::class, 'index'])->name('aktivitas.index');
+    Route::post('/aktivitas/bulk-verify', [\App\Http\Controllers\Dudi\AktivitasController::class, 'bulkVerify'])->name('aktivitas.bulk-verify');
     Route::get('/aktivitas/{id}', [\App\Http\Controllers\Dudi\AktivitasController::class, 'show'])->name('aktivitas.show');
     Route::put('/aktivitas/{id}', [\App\Http\Controllers\Dudi\AktivitasController::class, 'update'])->name('aktivitas.update');
     
@@ -314,6 +321,7 @@ Route::middleware(['auth', 'verified', 'role:Siswa'])->prefix('siswa')->name('si
     // Absensi Siswa (Check In, Check Out, Riwayat)
     Route::get('/absensi', [SiswaAbsensiController::class, 'index'])->name('absensi.index');
     Route::get('/absensi/{id}', [SiswaAbsensiController::class, 'show'])->name('absensi.show');
+    Route::post('/absensi/{id}/resubmit', [SiswaAbsensiController::class, 'resubmit'])->name('absensi.resubmit');
     Route::post('/absensi/check-in', [SiswaAbsensiController::class, 'checkIn'])->name('absensi.check-in');
     Route::post('/absensi/check-out', [SiswaAbsensiController::class, 'checkOut'])->name('absensi.check-out');
 
@@ -336,6 +344,10 @@ Route::middleware(['auth', 'verified', 'role:Siswa'])->prefix('siswa')->name('si
 |--------------------------------------------------------------------------
 */
 Route::middleware('auth')->group(function () {
+    Route::get('/absensi/{id}/foto/{type}', \App\Http\Controllers\AbsensiPhotoController::class)
+        ->whereIn('type', ['masuk', 'pulang'])
+        ->name('absensi.foto');
+
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

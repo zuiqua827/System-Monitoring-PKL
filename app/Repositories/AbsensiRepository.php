@@ -217,6 +217,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         string $sortBy = 'tanggal',
         string $sortDirection = 'desc',
         int $perPage = 15,
+        ?string $statusValidasi = null,
     ): LengthAwarePaginator {
         $query = $this->newQuery()
             ->with([
@@ -229,6 +230,10 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
             ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
                 $q->where('dudi_id', $dudiId);
             });
+
+        if ($statusValidasi !== null && $statusValidasi !== '') {
+            $query->where('status_validasi', $statusValidasi);
+        }
 
         if ($keyword !== null && $keyword !== '') {
             $query->where(function ($q) use ($keyword): void {

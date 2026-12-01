@@ -30,6 +30,16 @@ class StoreDudiRequest extends FormRequest
      */
     public function rules(): array
     {
+        $requireCoords = (bool) config('pkl.dudi.require_coordinates', true);
+
+        $coordRule = function (string $label): \Closure {
+            return function (string $attribute, mixed $value, \Closure $fail) use ($label): void {
+                if ($value !== null && $value !== '' && (float) $value === 0.0) {
+                    $fail("{$label} DUDI tidak boleh 0.0. Silakan masukkan koordinat lokasi yang valid.");
+                }
+            };
+        };
+
         return [
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->withoutTrashed()],
             'nama_perusahaan' => ['required', 'string', 'max:255'],
@@ -40,9 +50,20 @@ class StoreDudiRequest extends FormRequest
             'kecamatan' => ['nullable', 'string', 'max:255'],
             'kabupaten' => ['nullable', 'string', 'max:255'],
             'provinsi' => ['nullable', 'string', 'max:255'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => [$requireCoords ? 'required' : 'nullable', 'numeric', 'between:-90,90', $coordRule('Latitude')],
+            'longitude' => [$requireCoords ? 'required' : 'nullable', 'numeric', 'between:-180,180', $coordRule('Longitude')],
             'status_aktif' => ['required', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'latitude.required' => 'Latitude lokasi DUDI wajib diisi.',
+            'longitude.required' => 'Longitude lokasi DUDI wajib diisi.',
         ];
     }
 

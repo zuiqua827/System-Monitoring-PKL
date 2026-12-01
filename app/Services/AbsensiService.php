@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Enums\AbsensiStatus;
+use App\Enums\StatusValidasi;
+use App\Enums\ValidasiStatus;
 use App\Models\Absensi;
+use App\Models\AuditLog;
 use App\Models\PenempatanPKL;
 use App\Repositories\Interfaces\AbsensiRepositoryInterface;
 use App\Services\Interfaces\AbsensiServiceInterface;
@@ -124,6 +127,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
     {
         /** @var Absensi $updated */
         $updated = $this->transaction(function () use ($absensi, $data): Model {
+            $oldValues = $absensi->only(['status', 'status_validasi', 'jam_masuk', 'jam_keluar', 'keterangan']);
+
             $updateData = [
                 'penempatan_pkl_id' => $data['penempatan_pkl_id'] ?? $absensi->penempatan_pkl_id,
                 'tanggal' => $data['tanggal'] ?? $absensi->tanggal,
@@ -144,9 +149,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             // Handle foto replacement
             if (!empty($data['foto_base64'])) {
                 // Delete old photo
-                if ($absensi->foto_masuk) {
-                    Storage::disk('public')->delete($absensi->foto_masuk);
-                }
+                $this->deletePhoto($absensi->foto_masuk);
                 $updateData['foto_masuk'] = $this->saveBase64Photo($data['foto_base64'], 'absensi/foto_masuk');
             } elseif (isset($data['foto_masuk'])) {
                 $updateData['foto_masuk'] = $data['foto_masuk'];
@@ -156,7 +159,17 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $updateData['foto_pulang'] = $data['foto_pulang'];
             }
 
-            return $this->absensiRepository->update($absensi, $updateData);
+            /** @var Absensi $saved */
+            $saved = $this->absensiRepository->update($absensi, $updateData);
+
+            $this->recordAuditLog(
+                'absensi.update',
+                $saved,
+                $oldValues,
+                $saved->only(['status', 'status_validasi', 'jam_masuk', 'jam_keluar', 'keterangan']),
+            );
+
+            return $saved;
         });
 
         return $updated;
@@ -183,13 +196,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      */
     public function forceDelete(Absensi $absensi): bool
     {
-        // Delete associated photos
-        if ($absensi->foto_masuk) {
-            Storage::disk('public')->delete($absensi->foto_masuk);
-        }
-        if ($absensi->foto_pulang) {
-            Storage::disk('public')->delete($absensi->foto_pulang);
-        }
+        $this->deletePhoto($absensi->foto_masuk);
+        $this->deletePhoto($absensi->foto_pulang);
 
         return $this->absensiRepository->forceDelete($absensi);
     }
@@ -198,16 +206,17 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      * {@inheritDoc}
      *
      * Business logic:
-     * - Check only one check-in per day
-     * - Validate GPS radius (max 100m from DUDI)
-     * - Auto-determine status from DUDI's scheduled start time and tolerance
-     * - Handle base64 camera photo
+     * - Server-authoritative timestamp (Asia/Jakarta)
+     * - Check only one check-in per day with DB transaction + lockForUpdate
+     * - Validate GPS radius & record anomaly flags
+     * - Store compressed photo on private disk (+ EXIF check for gallery uploads)
      */
     public function checkIn(int $penempatanPklId, array $data): Absensi
     {
-        $waktuPresensi = Carbon::now(config('app.timezone'));
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $waktuPresensi = Carbon::now($timezone);
 
-        // Check if already checked in today
+        // Quick pre-check before processing GPS/photo
         $existing = $this->absensiRepository->findByPenempatanAndTanggal(
             $penempatanPklId,
             $waktuPresensi->toDateString(),
@@ -217,14 +226,31 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
         }
 
+        // Validate GPS radius against DUDI location
+        $gpsCheck = $this->validateGpsRadius($penempatanPklId, $data);
+
+        // Get penempatan and DUDI's configured schedule.
         /** @var PenempatanPKL|null $penempatan */
-        $penempatan = PenempatanPKL::with('dudi')->find($penempatanPklId);
-        if ($penempatan === null) {
-            throw new \RuntimeException('Penempatan PKL tidak ditemukan.');
+        $penempatan = PenempatanPKL::with(['dudi', 'periodePKL'])->find($penempatanPklId);
+        if ($penempatan === null || $penempatan->dudi === null) {
+            throw new \RuntimeException('Jadwal masuk DUDI tidak ditemukan.');
         }
 
-        $this->validateActivePlacementForAttendance($penempatan, $waktuPresensi);
-        $modeKerja = $penempatan->getEffectiveModeKerja();
+        if (strtolower((string) $penempatan->status) !== 'aktif'
+            || ($penempatan->periodePKL !== null && strtolower((string) $penempatan->periodePKL->status) !== 'aktif')) {
+            throw new \RuntimeException('Penempatan atau periode PKL Anda sudah tidak aktif.');
+        }
+
+        $effectiveMulai = $penempatan->tanggal_mulai ?? $penempatan->periodePKL?->tanggal_mulai;
+        $effectiveSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
+        $todayDate = $waktuPresensi->toDateString();
+
+        if (($effectiveMulai !== null && $todayDate < $effectiveMulai->toDateString())
+            || ($effectiveSelesai !== null && $todayDate > $effectiveSelesai->toDateString())) {
+            throw new \RuntimeException('Periode PKL Anda telah berakhir atau belum dimulai.');
+        }
+
+        $modeKerja = method_exists($penempatan, 'getEffectiveModeKerja') ? $penempatan->getEffectiveModeKerja() : null;
 
         $dudi = $penempatan->dudi;
 
@@ -250,20 +276,28 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $modeKerja,
                 $browser,
                 $userAgent,
+                $gpsCheck,
                 &$fotoPath,
             ): Model {
-                // Recheck immediately before saving to give a clear response
-                // during normal repeated submissions.
-                if ($this->absensiRepository->findByPenempatanAndTanggal(
-                    $penempatanPklId,
-                    $waktuPresensi->toDateString(),
-                ) !== null) {
+                // Lock row for today's date to prevent race condition on double-click / multi-tab
+                $lockedExisting = Absensi::query()
+                    ->where('penempatan_pkl_id', $penempatanPklId)
+                    ->whereDate('tanggal', $waktuPresensi->toDateString())
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($lockedExisting !== null) {
                     throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
                 }
 
-                // Store the photo only after all validation has passed. If the
-                // database transaction fails, the catch block removes it again.
-                $fotoPath = $this->storePresensiPhoto($data, 'foto_masuk', 'absensi/foto_masuk');
+                // Store compressed photo on private disk after all validation passes
+                $photoResult = $this->storePresensiPhoto($data, 'foto_masuk', 'absensi/foto_masuk', $waktuPresensi);
+                $fotoPath = $photoResult['path'];
+
+                $catatanList = array_filter([
+                    $gpsCheck['catatan'],
+                    $photoResult['catatan'],
+                ]);
 
                 return $this->absensiRepository->create([
                     'penempatan_pkl_id' => $penempatanPklId,
@@ -271,16 +305,20 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     'jam_masuk' => $waktuPresensi->format('H:i:s'),
                     'status' => $status,
                     'mode_kerja' => $modeKerja,
+                    'status_validasi' => ValidasiStatus::MENUNGGU_VALIDASI->value,
                     'keterangan' => $keterangan,
-                    'lokasi_masuk' => null,
+                    'lokasi_masuk' => $data['lokasi_masuk'] ?? null,
                     'foto_masuk' => $fotoPath,
-                    'latitude_masuk' => null,
-                    'longitude_masuk' => null,
-                    'radius' => null,
-                    'jarak' => null,
-                    'lokasi_valid' => true,
-                    'validasi_lokasi_aktif' => false,
-                    'accuracy' => null,
+                    'latitude_masuk' => $data['latitude'] ?? null,
+                    'longitude_masuk' => $data['longitude'] ?? null,
+                    'radius' => $gpsCheck['radius'],
+                    'jarak' => $gpsCheck['jarak'],
+                    'lokasi_valid' => $gpsCheck['lokasi_valid'],
+                    'di_luar_radius' => $gpsCheck['di_luar_radius'],
+                    'gps_tidak_tersedia' => $gpsCheck['gps_tidak_tersedia'],
+                    'foto_mencurigakan' => $photoResult['mencurigakan'],
+                    'catatan_keamanan' => $catatanList !== [] ? implode(' | ', $catatanList) : null,
+                    'accuracy' => $data['accuracy'] ?? null,
                     'ip_address' => $data['ip_address'] ?? request()->ip(),
                     'browser' => $browser,
                     'device' => $data['device'] ?? $userAgent,
@@ -298,6 +336,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             throw $e;
         }
 
+        $absensi->loadMissing(['penempatanPKL.siswa', 'penempatanPKL.dudi']);
+        app(PklNotificationService::class)->notifyDudiMentors(
+            $absensi->penempatanPKL?->dudi,
+            'Kehadiran Menunggu Validasi',
+            'Siswa ' . ($absensi->penempatanPKL?->siswa?->nama ?? '-') . ' telah melakukan Check In tanggal ' . $absensi->tanggal->format('d/m/Y') . ' dan menunggu validasi.',
+            'info',
+            ['jenis' => 'absensi_menunggu_validasi', 'absensi_id' => $absensi->id],
+        );
+
         return $absensi;
     }
 
@@ -305,28 +352,21 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      * {@inheritDoc}
      *
      * Business logic:
-     * - Can only check out if already checked in and placement is active
+     * - Server-authoritative timestamp (Asia/Jakarta)
+     * - Can only check out if already checked in (with lockForUpdate)
      * - Cannot check out twice
-     * - Handle base64 camera photo
+     * - Validate GPS radius on check-out when configured
+     * - Store compressed photo on private disk (+ EXIF check for gallery uploads)
      */
     public function checkOut(int $penempatanPklId, array $data): Absensi
     {
-        $waktuPresensi = Carbon::now(config('app.timezone'));
-
-        /** @var PenempatanPKL|null $penempatan */
-        $penempatan = PenempatanPKL::with('dudi')->find($penempatanPklId);
-        if ($penempatan === null) {
-            throw new \RuntimeException('Penempatan PKL tidak ditemukan.');
-        }
-
-        $this->validateActivePlacementForAttendance($penempatan, $waktuPresensi);
-        $modeKerja = $penempatan->getEffectiveModeKerja();
-
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $waktuPresensi = Carbon::now($timezone);
         $fotoPath = null;
 
         try {
             /** @var Absensi $updated */
-            $updated = $this->transaction(function () use ($penempatanPklId, $data, $waktuPresensi, $modeKerja, &$fotoPath): Model {
+            $updated = $this->transaction(function () use ($penempatanPklId, $data, $waktuPresensi, &$fotoPath): Model {
                 // Locking makes two concurrent Check Out attempts run one at a
                 // time, so the second attempt receives the correct message.
                 $todayAbsensi = $this->absensiRepository->lockTodayByPenempatan($penempatanPklId);
@@ -339,16 +379,36 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     throw new \RuntimeException('Anda sudah melakukan Check Out hari ini.');
                 }
 
-                $fotoPath = $this->storePresensiPhoto($data, 'foto_pulang', 'absensi/foto_pulang');
+                if ($todayAbsensi->status_validasi === StatusValidasi::DISETUJUI->value) {
+                    throw new \RuntimeException('Kehadiran sudah disetujui oleh DUDI dan terkunci dari perubahan siswa.');
+                }
+
+                $gpsCheck = null;
+                if (config('pkl.absensi.enforce_checkout_radius', true)) {
+                    $gpsCheck = $this->validateGpsRadius($penempatanPklId, $data);
+                }
+
+                $photoResult = $this->storePresensiPhoto($data, 'foto_pulang', 'absensi/foto_pulang', $waktuPresensi);
+                $fotoPath = $photoResult['path'];
+
+                $catatanList = array_filter([
+                    $todayAbsensi->catatan_keamanan,
+                    $gpsCheck !== null && $gpsCheck['di_luar_radius'] ? 'Check Out di luar radius' : null,
+                    $gpsCheck !== null && $gpsCheck['gps_tidak_tersedia'] ? 'GPS tidak tersedia saat Check Out' : null,
+                    $photoResult['catatan'],
+                ]);
 
                 return $this->absensiRepository->update($todayAbsensi, [
                     'jam_keluar' => $waktuPresensi->format('H:i:s'),
-                    'lokasi_pulang' => null,
+                    'lokasi_pulang' => $data['lokasi_pulang'] ?? null,
                     'foto_pulang' => $fotoPath,
-                    'latitude_keluar' => null,
-                    'longitude_keluar' => null,
-                    'mode_kerja' => $todayAbsensi->mode_kerja ?? $modeKerja,
-                    'lokasi_valid' => true,
+                    'latitude_keluar' => $data['latitude'] ?? null,
+                    'longitude_keluar' => $data['longitude'] ?? null,
+                    'accuracy' => $data['accuracy'] ?? $todayAbsensi->accuracy,
+                    'di_luar_radius' => $todayAbsensi->di_luar_radius || ($gpsCheck['di_luar_radius'] ?? false),
+                    'gps_tidak_tersedia' => $todayAbsensi->gps_tidak_tersedia || ($gpsCheck['gps_tidak_tersedia'] ?? false),
+                    'foto_mencurigakan' => $todayAbsensi->foto_mencurigakan || $photoResult['mencurigakan'],
+                    'catatan_keamanan' => $catatanList !== [] ? implode(' | ', array_unique($catatanList)) : null,
                 ]);
             });
         } catch (\Throwable $e) {
@@ -414,6 +474,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             sortBy: $filters['sort_by'] ?? 'tanggal',
             sortDirection: $filters['sort_direction'] ?? 'desc',
             perPage: isset($filters['per_page']) ? (int) $filters['per_page'] : 15,
+            statusValidasi: $filters['status_validasi'] ?? null,
         );
     }
 
@@ -424,37 +485,322 @@ class AbsensiService extends Service implements AbsensiServiceInterface
     {
         /** @var Absensi $updated */
         $updated = $this->transaction(function () use ($absensi, $data): Model {
-            return $this->absensiRepository->update($absensi, [
+            $oldValues = $absensi->only(['status', 'keterangan']);
+
+            /** @var Absensi $saved */
+            $saved = $this->absensiRepository->update($absensi, [
                 'status' => $data['status'] ?? $absensi->status,
                 'keterangan' => $data['keterangan'] ?? $absensi->keterangan,
             ]);
+
+            $this->recordAuditLog(
+                'absensi.guru_verify',
+                $saved,
+                $oldValues,
+                $saved->only(['status', 'keterangan']),
+            );
+
+            return $saved;
         });
 
         return $updated;
     }
 
     /**
-     * Validate placement active status, active period window, and DUDI relationship.
-     *
-     * @throws \RuntimeException If placement is inactive, outside period dates, or missing DUDI
+     * {@inheritDoc}
      */
-    private function validateActivePlacementForAttendance(PenempatanPKL $penempatan, CarbonInterface $waktuPresensi): void
+    public function verifyByDudi(Absensi $absensi, array $data, int $validatorUserId): Absensi
     {
-        if ($penempatan->status !== 'aktif') {
-            throw new \RuntimeException('Penempatan PKL Anda tidak berstatus aktif.');
+        $statusValidasi = $data['status_validasi'];
+        if (!in_array($statusValidasi, [StatusValidasi::DISETUJUI->value, StatusValidasi::DITOLAK->value], true)) {
+            throw new \RuntimeException('Status validasi harus Disetujui atau Ditolak.');
         }
 
-        if ($penempatan->tanggal_mulai !== null && $waktuPresensi->lt($penempatan->tanggal_mulai->copy()->startOfDay())) {
-            throw new \RuntimeException('Periode penempatan PKL Anda belum dimulai.');
+        /** @var Absensi $updated */
+        $updated = $this->transaction(function () use ($absensi, $data, $statusValidasi, $validatorUserId): Model {
+            $riwayat = is_array($absensi->riwayat_penolakan) ? $absensi->riwayat_penolakan : [];
+            if ($statusValidasi === StatusValidasi::DITOLAK->value) {
+                $validator = \App\Models\User::find($validatorUserId);
+                $riwayat[] = [
+                    'tanggal' => now()->toIso8601String(),
+                    'oleh' => $validator?->name ?? 'DUDI',
+                    'role' => 'DUDI',
+                    'catatan' => $data['catatan_validasi'] ?? null,
+                ];
+            }
+
+            return $this->absensiRepository->update($absensi, [
+                'status_validasi' => $statusValidasi,
+                'catatan_validasi' => $data['catatan_validasi'] ?? null,
+                'riwayat_penolakan' => $riwayat !== [] ? $riwayat : null,
+                'validated_by' => $validatorUserId,
+                'validated_at' => now(),
+            ]);
+        });
+
+        if ($statusValidasi === StatusValidasi::DITOLAK->value) {
+            $updated->loadMissing(['penempatanPKL.siswa.user']);
+            app(PklNotificationService::class)->notifyUser(
+                $updated->penempatanPKL?->siswa?->user,
+                'Kehadiran Ditolak DUDI',
+                'Kehadiran tanggal ' . $updated->tanggal->format('d/m/Y') . ' ditolak oleh DUDI. Alasan: ' . ($updated->catatan_validasi ?? '-'),
+                'danger',
+                ['jenis' => 'absensi_ditolak', 'absensi_id' => $updated->id],
+            );
         }
 
-        if ($penempatan->tanggal_selesai !== null && $waktuPresensi->gt($penempatan->tanggal_selesai->copy()->endOfDay())) {
-            throw new \RuntimeException('Periode penempatan PKL Anda telah berakhir.');
+        return $updated;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function resubmitRejectedBySiswa(Absensi $absensi, array $data): Absensi
+    {
+        if ($absensi->status_validasi !== StatusValidasi::DITOLAK->value) {
+            throw new \RuntimeException('Hanya kehadiran yang berstatus Ditolak yang dapat dikirim ulang.');
         }
 
-        if (! $penempatan->dudi()->exists()) {
-            throw new \RuntimeException('Jadwal masuk DUDI tidak ditemukan.');
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $waktuRevisi = Carbon::now($timezone);
+        $gpsCheck = $this->validateGpsRadius($absensi->penempatan_pkl_id, $data);
+
+        $fotoPath = null;
+
+        try {
+            /** @var Absensi $updated */
+            $updated = $this->transaction(function () use ($absensi, $data, $waktuRevisi, $gpsCheck, &$fotoPath): Model {
+                $photoResult = $this->storePresensiPhoto($data, 'foto_masuk', 'absensi/foto_masuk', $waktuRevisi);
+                $fotoPath = $photoResult['path'];
+
+                $catatanList = array_filter([
+                    $gpsCheck['catatan'],
+                    $photoResult['catatan'],
+                ]);
+
+                $updatePayload = [
+                    'status_validasi' => StatusValidasi::MENUNGGU_VALIDASI->value,
+                    'latitude_masuk' => $data['latitude'] ?? $absensi->latitude_masuk,
+                    'longitude_masuk' => $data['longitude'] ?? $absensi->longitude_masuk,
+                    'lokasi_masuk' => $data['lokasi_masuk'] ?? $absensi->lokasi_masuk,
+                    'radius' => $gpsCheck['radius'],
+                    'jarak' => $gpsCheck['jarak'],
+                    'lokasi_valid' => $gpsCheck['lokasi_valid'],
+                    'di_luar_radius' => $gpsCheck['di_luar_radius'],
+                    'gps_tidak_tersedia' => $gpsCheck['gps_tidak_tersedia'],
+                    'foto_mencurigakan' => $photoResult['mencurigakan'],
+                    'catatan_keamanan' => $catatanList !== [] ? implode(' | ', $catatanList) : null,
+                    'accuracy' => $data['accuracy'] ?? $absensi->accuracy,
+                ];
+
+                if ($fotoPath !== null) {
+                    $this->deletePhoto($absensi->foto_masuk);
+                    $updatePayload['foto_masuk'] = $fotoPath;
+                }
+
+                return $this->absensiRepository->update($absensi, $updatePayload);
+            });
+        } catch (\Throwable $e) {
+            $this->deletePhoto($fotoPath);
+            throw $e;
         }
+
+        $updated->loadMissing(['penempatanPKL.siswa', 'penempatanPKL.dudi']);
+        app(PklNotificationService::class)->notifyDudiMentors(
+            $updated->penempatanPKL?->dudi,
+            'Revisi Kehadiran Menunggu Validasi',
+            'Siswa ' . ($updated->penempatanPKL?->siswa?->nama ?? '-') . ' mengirim ulang kehadiran tanggal ' . $updated->tanggal->format('d/m/Y') . '.',
+            'info',
+            ['jenis' => 'absensi_revisi', 'absensi_id' => $updated->id],
+        );
+
+        return $updated;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function validateByDudi(Absensi $absensi, array $data, int $validatorUserId): Absensi
+    {
+        return $this->verifyByDudi($absensi, $data, $validatorUserId);
+    }
+
+    /**
+     * Record audit trail for changes made by Guru or Admin.
+     *
+     * @param array<string, mixed> $oldValues
+     * @param array<string, mixed> $newValues
+     */
+    private function recordAuditLog(string $action, Absensi $absensi, array $oldValues, array $newValues): void
+    {
+        $req = request();
+
+        AuditLog::create([
+            'user_id' => \Illuminate\Support\Facades\Auth::id(),
+            'action' => $action,
+            'table_name' => $absensi->getTable(),
+            'record_id' => $absensi->id,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $req?->ip(),
+            'method' => $req?->method(),
+            'url' => $req?->fullUrl(),
+            'user_agent' => $req?->userAgent(),
+        ]);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkValidateByDudi(
+        int $dudiId,
+        array $absensiIds,
+        string $statusValidasi,
+        ?string $catatan,
+        int $validatorUserId,
+    ): int {
+        if (!in_array($statusValidasi, [ValidasiStatus::DISETUJUI->value, ValidasiStatus::DITOLAK->value], true)) {
+            throw new \RuntimeException('Status validasi harus Disetujui atau Ditolak.');
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $absensiIds)));
+        if ($ids === []) {
+            return 0;
+        }
+
+        return (int) $this->transaction(function () use ($dudiId, $ids, $statusValidasi, $catatan, $validatorUserId): int {
+            return Absensi::query()
+                ->whereIn('id', $ids)
+                ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
+                    $q->where('dudi_id', $dudiId);
+                })
+                ->update([
+                    'status_validasi' => $statusValidasi,
+                    'catatan_validasi' => $catatan,
+                    'validated_by' => $validatorUserId,
+                    'validated_at' => now(),
+                ]);
+        });
+    }
+
+    /**
+     * Validate GPS radius using Haversine formula.
+     *
+     * @param int $penempatanPklId The penempatan PKL ID
+     * @param array<string, mixed> $data The request data containing latitude/longitude
+     * @return array{radius: int, jarak: float|null, lokasi_valid: bool, di_luar_radius: bool, gps_tidak_tersedia: bool, catatan: string|null}
+     * @throws \RuntimeException If outside radius or GPS required but not available
+     */
+    private function validateGpsRadius(int $penempatanPklId, array $data): array
+    {
+        $maxRadius = (int) config('pkl.absensi.max_radius_meters', self::MAX_RADIUS_METERS);
+        $enforceRadius = (bool) config('pkl.absensi.enforce_radius', true);
+
+        // Get DUDI location from the penempatan
+        /** @var PenempatanPKL|null $penempatan */
+        $penempatan = PenempatanPKL::with('dudi')->find($penempatanPklId);
+
+        if ($penempatan === null || $penempatan->dudi === null) {
+            return [
+                'radius' => $maxRadius,
+                'jarak' => null,
+                'lokasi_valid' => false,
+                'di_luar_radius' => false,
+                'gps_tidak_tersedia' => true,
+                'catatan' => 'Data DUDI tidak ditemukan saat pengecekan GPS.',
+            ];
+        }
+
+        $hasUserCoords = array_key_exists('latitude', $data)
+            && array_key_exists('longitude', $data)
+            && $data['latitude'] !== null
+            && $data['longitude'] !== null
+            && $data['latitude'] !== ''
+            && $data['longitude'] !== '';
+
+        $dudiLat = (float) $penempatan->dudi->latitude;
+        $dudiLng = (float) $penempatan->dudi->longitude;
+
+        // If DUDI has no coordinates configured, skip radius enforcement
+        if ($dudiLat === 0.0 && $dudiLng === 0.0) {
+            return [
+                'radius' => $maxRadius,
+                'jarak' => null,
+                'lokasi_valid' => false,
+                'di_luar_radius' => false,
+                'gps_tidak_tersedia' => !$hasUserCoords,
+                'catatan' => !$hasUserCoords ? 'GPS tidak tersedia (koordinat DUDI belum diset).' : null,
+            ];
+        }
+
+        if (!$hasUserCoords) {
+            if (config('pkl.absensi.require_gps_when_dudi_has_coords', true)) {
+                throw new \RuntimeException('Lokasi GPS wajib diaktifkan untuk melakukan presensi di lokasi DUDI ini.');
+            }
+
+            return [
+                'radius' => $maxRadius,
+                'jarak' => null,
+                'lokasi_valid' => false,
+                'di_luar_radius' => false,
+                'gps_tidak_tersedia' => true,
+                'catatan' => 'GPS tidak tersedia saat presensi.',
+            ];
+        }
+
+        $userLat = (float) $data['latitude'];
+        $userLng = (float) $data['longitude'];
+
+        // Calculate distance using Haversine formula
+        $distance = $this->haversineDistance($userLat, $userLng, $dudiLat, $dudiLng);
+        $roundedDistance = round($distance, 2);
+
+        // Check if within radius
+        if ($distance > $maxRadius) {
+            $jarakText = number_format($distance, 0, ',', '.');
+            if ($enforceRadius) {
+                throw new \RuntimeException(
+                    "Anda berada {$jarakText} m dari lokasi, maksimal {$maxRadius} m."
+                );
+            }
+
+            return [
+                'radius' => $maxRadius,
+                'jarak' => $roundedDistance,
+                'lokasi_valid' => false,
+                'di_luar_radius' => true,
+                'gps_tidak_tersedia' => false,
+                'catatan' => "Presensi di luar radius ({$jarakText} m, maksimal {$maxRadius} m).",
+            ];
+        }
+
+        return [
+            'radius' => $maxRadius,
+            'jarak' => $roundedDistance,
+            'lokasi_valid' => true,
+            'di_luar_radius' => false,
+            'gps_tidak_tersedia' => false,
+            'catatan' => null,
+        ];
+    }
+
+    /**
+     * Calculate distance between two GPS coordinates using Haversine formula.
+     */
+    private function haversineDistance(float $lat1, float $lon1, float $lat2, float $lon2): float
+    {
+        $earthRadius = 6371000; // Earth's radius in meters
+
+        $latDelta = deg2rad($lat2 - $lat1);
+        $lonDelta = deg2rad($lon2 - $lon1);
+
+        $a = sin($latDelta / 2) * sin($latDelta / 2) +
+            cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
+            sin($lonDelta / 2) * sin($lonDelta / 2);
+
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+
+        return $earthRadius * $c;
     }
 
     /**
@@ -680,46 +1026,138 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
 
     /**
-     * Store a camera or fallback-upload photo only after attendance validation.
+     * Store a camera or fallback-upload photo on private disk with server-side compression/resizing
+     * and EXIF suspiciousness detection for gallery uploads.
      *
      * @param array<string, mixed> $data
+     * @return array{path: string|null, mencurigakan: bool, catatan: string|null}
      */
-    private function storePresensiPhoto(array $data, string $fileField, string $directory): ?string
-    {
+    private function storePresensiPhoto(
+        array $data,
+        string $fileField,
+        string $directory,
+        CarbonInterface $waktuPresensi,
+    ): array {
+        $disk = (string) config('pkl.absensi.photo_disk', 'local');
+
         if (!empty($data['foto_base64']) && is_string($data['foto_base64'])) {
-            return $this->saveBase64Photo($data['foto_base64'], $directory);
+            $path = $this->saveBase64Photo($data['foto_base64'], $directory, $disk);
+
+            return [
+                'path' => $path,
+                'mencurigakan' => false,
+                'catatan' => null,
+            ];
         }
 
         $file = $data[$fileField] ?? null;
         if (!$file instanceof UploadedFile) {
-            return null;
+            return [
+                'path' => null,
+                'mencurigakan' => false,
+                'catatan' => null,
+            ];
         }
 
-        $path = $file->store($directory, 'public');
-        if ($path === false) {
+        if (!config('pkl.absensi.allow_gallery_upload', false)) {
+            throw new \RuntimeException('Upload foto dari galeri tidak diizinkan. Silakan gunakan kamera langsung.');
+        }
+
+        $exifCheck = $this->checkUploadedPhotoExif($file, $waktuPresensi);
+        $rawContent = file_get_contents($file->getRealPath());
+        if ($rawContent === false) {
+            throw new \RuntimeException('Gagal membaca file foto presensi.');
+        }
+
+        $compressedBytes = $this->compressAndResizeImage($rawContent);
+        $filename = uniqid('absensi_', true) . '.jpg';
+        $filePath = $directory . '/' . $filename;
+
+        if (!Storage::disk($disk)->put($filePath, $compressedBytes)) {
             throw new \RuntimeException('Gagal menyimpan foto Presensi.');
         }
 
-        return $path;
+        return [
+            'path' => $filePath,
+            'mencurigakan' => $exifCheck['mencurigakan'],
+            'catatan' => $exifCheck['catatan'],
+        ];
+    }
+
+    /**
+     * Inspect EXIF metadata on uploaded gallery photos.
+     *
+     * @return array{mencurigakan: bool, catatan: string|null}
+     */
+    private function checkUploadedPhotoExif(UploadedFile $file, CarbonInterface $waktuPresensi): array
+    {
+        if (!function_exists('exif_read_data')) {
+            return [
+                'mencurigakan' => true,
+                'catatan' => 'Foto unggahan galeri tidak dapat diverifikasi EXIF-nya.',
+            ];
+        }
+
+        $exif = @exif_read_data($file->getRealPath());
+        if (!is_array($exif)) {
+            return [
+                'mencurigakan' => true,
+                'catatan' => 'Foto unggahan tidak memiliki metadata EXIF.',
+            ];
+        }
+
+        $exifDateStr = $exif['DateTimeOriginal'] ?? $exif['DateTimeDigitized'] ?? $exif['DateTime'] ?? null;
+        if (!is_string($exifDateStr) || trim($exifDateStr) === '') {
+            return [
+                'mencurigakan' => true,
+                'catatan' => 'Foto unggahan tidak memiliki tanggal pengambilan (EXIF).',
+            ];
+        }
+
+        try {
+            // Standard EXIF format: YYYY:MM:DD HH:MM:SS
+            $normalized = preg_replace('/^(\d{4}):(\d{2}):(\d{2})/', '$1-$2-$3', $exifDateStr);
+            $exifDate = Carbon::parse((string) $normalized, $waktuPresensi->getTimezone());
+            if ($exifDate->toDateString() !== $waktuPresensi->toDateString()) {
+                return [
+                    'mencurigakan' => true,
+                    'catatan' => 'Tanggal EXIF foto (' . $exifDate->toDateString() . ') tidak sesuai hari ini.',
+                ];
+            }
+        } catch (\Throwable) {
+            return [
+                'mencurigakan' => true,
+                'catatan' => 'Format tanggal EXIF foto tidak valid.',
+            ];
+        }
+
+        return [
+            'mencurigakan' => false,
+            'catatan' => null,
+        ];
     }
 
     private function deletePhoto(?string $path): void
     {
-        if ($path !== null) {
+        if ($path === null) {
+            return;
+        }
+
+        $disk = (string) config('pkl.absensi.photo_disk', 'local');
+        Storage::disk($disk)->delete($path);
+        if ($disk !== 'public') {
             Storage::disk('public')->delete($path);
         }
     }
 
     /**
-     * Save a base64 encoded photo to storage.
-     *
-     * @param string $base64Data The base64 encoded image data
-     * @param string $path Storage path prefix
-     * @return string The stored file path
+     * Save a base64 encoded photo to private storage after resizing and compressing.
      */
-    private function saveBase64Photo(string $base64Data, string $path = 'absensi'): string
+    private function saveBase64Photo(string $base64Data, string $path = 'absensi', ?string $disk = null): string
     {
-        // Remove data:image/jpeg;base64, prefix if present
+        $disk ??= (string) config('pkl.absensi.photo_disk', 'local');
+
+        // Remove data:image/...;base64, prefix if present
         if (str_contains($base64Data, 'base64,')) {
             $base64Data = substr($base64Data, strpos($base64Data, 'base64,') + 7);
         }
@@ -730,14 +1168,77 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             throw new \RuntimeException('Gagal mendekode foto.');
         }
 
+        $maxBytes = (int) config('pkl.absensi.max_photo_size_kb', 5120) * 1024;
+        if (strlen($imageData) > $maxBytes) {
+            throw new \RuntimeException('Ukuran foto melebihi batas maksimal.');
+        }
+
+        $compressedBytes = $this->compressAndResizeImage($imageData);
+
         $filename = uniqid('absensi_', true) . '.jpg';
         $filePath = $path . '/' . $filename;
 
-        if (!Storage::disk('public')->put($filePath, $imageData)) {
+        if (!Storage::disk($disk)->put($filePath, $compressedBytes)) {
             throw new \RuntimeException('Gagal menyimpan foto Presensi.');
         }
 
         return $filePath;
+    }
+
+    /**
+     * Resize image proportionally to max dimension and compress as JPEG.
+     */
+    private function compressAndResizeImage(string $rawImageBytes): string
+    {
+        if (!function_exists('imagecreatefromstring')) {
+            return $rawImageBytes;
+        }
+
+        $src = @imagecreatefromstring($rawImageBytes);
+        if ($src === false) {
+            throw new \RuntimeException('Gagal memproses file gambar.');
+        }
+
+        $origWidth = imagesx($src);
+        $origHeight = imagesy($src);
+        $maxDim = max(320, (int) config('pkl.absensi.photo_max_dimension', 1280));
+        $quality = max(30, min(95, (int) config('pkl.absensi.photo_quality', 80)));
+
+        $targetWidth = $origWidth;
+        $targetHeight = $origHeight;
+
+        if ($origWidth > $maxDim || $origHeight > $maxDim) {
+            if ($origWidth >= $origHeight) {
+                $targetWidth = $maxDim;
+                $targetHeight = max(1, (int) round($origHeight * ($maxDim / $origWidth)));
+            } else {
+                $targetHeight = $maxDim;
+                $targetWidth = max(1, (int) round($origWidth * ($maxDim / $origHeight)));
+            }
+        }
+
+        $dst = imagecreatetruecolor($targetWidth, $targetHeight);
+        if ($dst === false) {
+            imagedestroy($src);
+            return $rawImageBytes;
+        }
+
+        // White background for transparent PNGs
+        $white = imagecolorallocate($dst, 255, 255, 255);
+        if ($white !== false) {
+            imagefilledrectangle($dst, 0, 0, $targetWidth, $targetHeight, $white);
+        }
+
+        imagecopyresampled($dst, $src, 0, 0, 0, 0, $targetWidth, $targetHeight, $origWidth, $origHeight);
+
+        ob_start();
+        imagejpeg($dst, null, $quality);
+        $output = ob_get_clean();
+
+        imagedestroy($src);
+        imagedestroy($dst);
+
+        return is_string($output) && $output !== '' ? $output : $rawImageBytes;
     }
 
     /**
@@ -951,30 +1452,37 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
             $ab->setRelation('penempatanPKL', $penempatan);
 
+            $onlyValidated = (bool) config('pkl.rekap.only_validated', true);
+            $isValidated = !$onlyValidated || ($ab->status_validasi === StatusValidasi::DISETUJUI->value);
+
             if ($ab->status === AbsensiStatus::HADIR->value) {
-                $hadirList[] = $ab;
-                $byDate[$dateStr] = [
-                    'date' => $dateStr,
-                    'status' => 'hadir',
-                    'status_label' => 'Hadir',
-                    'absensi' => $ab,
-                    'pengajuan' => null,
-                    'is_virtual' => false,
-                ];
-            } elseif ($ab->status === AbsensiStatus::TERLAMBAT->value) {
-                if ($ab->keterangan === self::SANGAT_TERLAMBAT) {
-                    $sangatTerlambatList[] = $ab;
-                } else {
-                    $terlambatList[] = $ab;
+                if ($isValidated) {
+                    $hadirList[] = $ab;
+                    $byDate[$dateStr] = [
+                        'date' => $dateStr,
+                        'status' => 'hadir',
+                        'status_label' => 'Hadir',
+                        'absensi' => $ab,
+                        'pengajuan' => null,
+                        'is_virtual' => false,
+                    ];
                 }
-                $byDate[$dateStr] = [
-                    'date' => $dateStr,
-                    'status' => 'terlambat',
-                    'status_label' => 'Terlambat',
-                    'absensi' => $ab,
-                    'pengajuan' => null,
-                    'is_virtual' => false,
-                ];
+            } elseif ($ab->status === AbsensiStatus::TERLAMBAT->value) {
+                if ($isValidated) {
+                    if ($ab->keterangan === self::SANGAT_TERLAMBAT) {
+                        $sangatTerlambatList[] = $ab;
+                    } else {
+                        $terlambatList[] = $ab;
+                    }
+                    $byDate[$dateStr] = [
+                        'date' => $dateStr,
+                        'status' => 'terlambat',
+                        'status_label' => 'Terlambat',
+                        'absensi' => $ab,
+                        'pengajuan' => null,
+                        'is_virtual' => false,
+                    ];
+                }
             } elseif ($ab->status === AbsensiStatus::IZIN->value) {
                 $izinList[] = $ab;
                 $byDate[$dateStr] = [

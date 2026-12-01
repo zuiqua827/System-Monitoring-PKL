@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\StatusValidasi;
 use App\Models\Absensi;
+use App\Models\HariLibur;
 use App\Models\PenempatanPKL;
+use App\Models\PengajuanKetidakhadiran;
 use App\Services\Interfaces\AbsensiServiceInterface;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -22,7 +25,7 @@ class MarkAlfaAbsensi extends Command
      *
      * @var string
      */
-    protected $description = 'Otomatis menandai siswa Alfa jika tidak check-in dan tidak ada izin/sakit pada hari PKL aktif.';
+    protected $description = 'Otomatis menandai siswa Alpha jika tidak absen (lewati hari libur/non-operasional) dan menutup check-out menggantung.';
 
     // ============================================================
     // PENANDAAN OTOMATIS STATUS ALFA (MIDNIGHT SCHEDULER)
@@ -40,26 +43,58 @@ class MarkAlfaAbsensi extends Command
      */
     public function handle(AbsensiServiceInterface $absensiService): int
     {
-
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
         $dateStr = $this->option('date');
-        $targetDate = $dateStr ? Carbon::parse($dateStr)->startOfDay() : now()->subDay()->startOfDay();
+        $targetDate = $dateStr
+            ? Carbon::parse((string) $dateStr, $timezone)->startOfDay()
+            : Carbon::now($timezone)->subDay()->startOfDay();
         $dateFormatted = $targetDate->format('Y-m-d');
-        
-        // Lewati weekend (Sabtu/Minggu) jika diasumsikan PKL hanya Senin-Jumat
-        // Tapi ini bisa tergantung kebijakan. Kita buat skip minggu saja by default.
-        // A running day must never be marked Alfa before it has ended.
-        if (!$targetDate->lt(Carbon::today(config('app.timezone')))) {
+
+        // Hari yang masih berjalan tidak boleh diproses
+        if (!$targetDate->lt(Carbon::today($timezone))) {
             $this->info("Tanggal {$dateFormatted} belum selesai. Tidak ada proses Alfa.");
             return 0;
         }
 
-        $this->info("Memulai proses pengecekan Alfa untuk tanggal: {$dateFormatted}");
+        // 1. Tutup check-out yang menggantung pada tanggal target
+        $hangingAbsensis = Absensi::query()
+            ->whereDate('tanggal', $dateFormatted)
+            ->whereNotNull('jam_masuk')
+            ->whereNull('jam_keluar')
+            ->where('lupa_checkout', false)
+            ->get();
 
-        $penempatans = PenempatanPKL::where('status', 'aktif')
-            ->where(function ($q) use ($dateFormatted) {
+        $countLupaCheckout = 0;
+        foreach ($hangingAbsensis as $hanging) {
+            $note = 'Lupa Check Out (ditutup otomatis oleh sistem)';
+            $existingNote = $hanging->catatan_keamanan;
+            $hanging->update([
+                'jam_keluar' => null,
+                'lupa_checkout' => true,
+                'catatan_keamanan' => $existingNote ? "{$existingNote} | {$note}" : $note,
+            ]);
+            $countLupaCheckout++;
+        }
+
+        // 2. Lewati hari libur nasional/sekolah
+        if (HariLibur::isHoliday($dateFormatted)) {
+            $this->info("Tanggal {$dateFormatted} adalah hari libur. {$countLupaCheckout} check-out menggantung ditutup; penandaan Alpha dilewati.");
+            return 0;
+        }
+
+        $this->info("Memulai proses pengecekan Alpha untuk tanggal: {$dateFormatted}");
+
+        $penempatans = PenempatanPKL::with(['dudi', 'periodePKL'])
+            ->where('status', 'aktif')
+            ->whereHas('periodePKL', function ($q) use ($dateFormatted): void {
+                $q->where('status', 'aktif')
+                    ->whereDate('tanggal_mulai', '<=', $dateFormatted)
+                    ->whereDate('tanggal_selesai', '>=', $dateFormatted);
+            })
+            ->where(function ($q) use ($dateFormatted): void {
                 $q->whereNull('tanggal_mulai')->orWhere('tanggal_mulai', '<=', $dateFormatted);
             })
-            ->where(function ($q) use ($dateFormatted) {
+            ->where(function ($q) use ($dateFormatted): void {
                 $q->whereNull('tanggal_selesai')->orWhere('tanggal_selesai', '>=', $dateFormatted);
             })
             ->get();
@@ -67,24 +102,41 @@ class MarkAlfaAbsensi extends Command
         $countAlfa = 0;
 
         foreach ($penempatans as $penempatan) {
-            // Cek apakah ada record absensi
-            $rekap = $absensiService->getRekapPresensi($penempatan->id);
-            $isBolos = in_array($dateFormatted, $rekap['bolos'], true);
+            $dudi = $penempatan->dudi;
+            $isOperational = $dudi !== null
+                ? $dudi->isHariOperasional($targetDate)
+                : !$targetDate->isWeekend();
 
-            if ($isBolos && !Absensi::where('penempatan_pkl_id', $penempatan->id)
+            if (!$isOperational) {
+                continue;
+            }
+
+            // Lewati jika sudah ada record absensi pada tanggal tersebut
+            if (Absensi::where('penempatan_pkl_id', $penempatan->id)
                 ->whereDate('tanggal', $dateFormatted)
                 ->exists()) {
-                Absensi::create([
-                    'penempatan_pkl_id' => $penempatan->id,
-                    'tanggal' => $dateFormatted,
-                    'status' => 'alpha',
-                    'keterangan' => 'Sistem Otomatis (Tidak ada check-in/pengajuan)',
-                ]);
-                $countAlfa++;
+                continue;
             }
+
+            // Lewati jika ada pengajuan izin/sakit yang disetujui
+            if (PengajuanKetidakhadiran::where('penempatan_pkl_id', $penempatan->id)
+                ->whereDate('tanggal', $dateFormatted)
+                ->where('status', 'disetujui')
+                ->exists()) {
+                continue;
+            }
+
+            Absensi::create([
+                'penempatan_pkl_id' => $penempatan->id,
+                'tanggal' => $dateFormatted,
+                'status' => 'alpha',
+                'status_validasi' => StatusValidasi::DISETUJUI->value,
+                'keterangan' => 'Sistem Otomatis (Tidak ada check-in/pengajuan)',
+            ]);
+            $countAlfa++;
         }
 
-        $this->info("Proses selesai. {$countAlfa} siswa ditandai sebagai Alfa pada {$dateFormatted}.");
+        $this->info("Proses selesai. {$countAlfa} siswa ditandai Alpha, {$countLupaCheckout} check-out menggantung ditutup pada {$dateFormatted}.");
         return 0;
     }
 }

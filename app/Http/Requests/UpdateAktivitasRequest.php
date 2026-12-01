@@ -39,6 +39,7 @@ class UpdateAktivitasRequest extends FormRequest
             'hasil' => ['nullable', 'string'],
             'kendala' => ['nullable', 'string'],
             'solusi' => ['nullable', 'string'],
+            'alasan_terlambat' => ['nullable', 'string', 'max:1000'],
             'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:2048'],
         ];
     }

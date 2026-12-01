@@ -113,6 +113,40 @@ interface AbsensiServiceInterface
     public function validateAbsensi(Absensi $absensi, array $data): Absensi;
 
     /**
+     * Validate/approve/reject absensi by DUDI.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function verifyByDudi(Absensi $absensi, array $data, int $validatorUserId): Absensi;
+
+    /**
+     * Alias for verifyByDudi.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function validateByDudi(Absensi $absensi, array $data, int $validatorUserId): Absensi;
+
+    /**
+     * Bulk validate absensi for a specific DUDI.
+     *
+     * @param list<int> $absensiIds
+     */
+    public function bulkValidateByDudi(
+        int $dudiId,
+        array $absensiIds,
+        string $statusValidasi,
+        ?string $catatan,
+        int $validatorUserId,
+    ): int;
+
+    /**
+     * Resubmit a rejected absensi after student revision.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function resubmitRejectedBySiswa(Absensi $absensi, array $data): Absensi;
+
+    /**
      * Get Rekap Presensi based on PKL period.
      * 
      * @param int $penempatanPklId

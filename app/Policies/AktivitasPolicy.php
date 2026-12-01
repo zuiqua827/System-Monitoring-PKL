@@ -59,8 +59,9 @@ class AktivitasPolicy
         }
 
         // DUDI can only view aktivitas of students in their company
-        if ($user->hasRole('DUDI') && $user->dudi) {
-            return $aktivitas->penempatanPKL->dudi_id === $user->dudi->id;
+        if ($user->hasRole('DUDI')) {
+            $dudi = $user->getEffectiveDudi();
+            return $dudi !== null && $aktivitas->penempatanPKL->dudi_id === $dudi->id;
         }
 
         return false;
@@ -88,10 +89,10 @@ class AktivitasPolicy
             return true;
         }
 
-        // Siswa can only edit own aktivitas that are still in draft
+        // Siswa can edit own aktivitas that are still in draft or rejected (for revision)
         if ($user->hasRole('Siswa') && $user->siswa) {
             return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id
-                && $aktivitas->status === 'draft';
+                && in_array($aktivitas->status, ['draft', 'ditolak'], true);
         }
 
         return false;
@@ -136,10 +137,10 @@ class AktivitasPolicy
      */
     public function submit(User $user, Aktivitas $aktivitas): bool
     {
-        // Siswa can submit own draft aktivitas
+        // Siswa can submit own draft or revised (rejected) aktivitas
         if ($user->hasRole('Siswa') && $user->siswa) {
             return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id
-                && $aktivitas->status === 'draft';
+                && in_array($aktivitas->status, ['draft', 'ditolak'], true);
         }
 
         return false;
@@ -153,6 +154,14 @@ class AktivitasPolicy
         // Guru can validate aktivitas of students under their guidance
         if ($user->hasRole('Guru') && $user->guru) {
             return $aktivitas->penempatanPKL->guru_id === $user->guru->id
+                && $aktivitas->status === 'menunggu_validasi';
+        }
+
+        // DUDI can validate aktivitas of students placed in their company
+        if ($user->hasRole('DUDI')) {
+            $dudi = $user->getEffectiveDudi();
+            return $dudi !== null
+                && $aktivitas->penempatanPKL->dudi_id === $dudi->id
                 && $aktivitas->status === 'menunggu_validasi';
         }
 

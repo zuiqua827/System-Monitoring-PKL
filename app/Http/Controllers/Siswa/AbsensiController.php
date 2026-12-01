@@ -256,4 +256,38 @@ class AbsensiController extends Controller
 
         return view('siswa.absensi.show', compact('absensi'));
     }
+
+    public function resubmit(CheckInRequest $request, int $id): RedirectResponse
+    {
+        $absensi = $this->absensiService->findOrFail($id);
+
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $siswa = $user->siswa;
+
+        if ($siswa === null || $absensi->penempatanPKL->siswa_id !== $siswa->id) {
+            abort(403, 'Anda tidak berhak merevisi absensi ini.');
+        }
+
+        try {
+            $this->absensiService->resubmitRejectedBySiswa($absensi, $request->validated());
+
+            return redirect()
+                ->route('siswa.absensi.show', $absensi->id)
+                ->with('success', 'Revisi kehadiran berhasil dikirim ulang untuk validasi DUDI.');
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->back()
+                ->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Revisi absensi gagal: ' . $e->getMessage(), [
+                'siswa_id' => $siswa->id,
+                'absensi_id' => $id,
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Terjadi kesalahan saat mengirim ulang kehadiran.');
+        }
+    }
 }

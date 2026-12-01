@@ -26,8 +26,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $solusi
  * @property string|null $foto_kegiatan
  * @property string $status
+ * @property bool $terlambat_diisi
+ * @property string|null $alasan_terlambat
  * @property string|null $catatan_reviewer
  * @property string|null $rejected_reason
+ * @property array<int, array<string, mixed>>|null $riwayat_penolakan
  * @property string|null $catatan_guru
  * @property int|null $validated_by
  * @property Carbon|null $dikirim_pada
@@ -64,13 +67,18 @@ class Aktivitas extends Model
         'solusi',
         'foto_kegiatan',
         'status',
+        'terlambat_diisi',
+        'alasan_terlambat',
         'catatan_reviewer',
         'rejected_reason',
+        'riwayat_penolakan',
         'catatan_guru',
         'validated_by',
         'dikirim_pada',
         'approved_at',
         'validated_at',
+        'dieskalasi_pada',
+        'auto_approved',
     ];
 
     /**
@@ -88,9 +96,13 @@ class Aktivitas extends Model
             'approved_by' => 'integer',
             'validated_by' => 'integer',
             'tanggal' => 'date',
+            'terlambat_diisi' => 'boolean',
+            'riwayat_penolakan' => 'array',
             'dikirim_pada' => 'datetime',
             'approved_at' => 'datetime',
             'validated_at' => 'datetime',
+            'dieskalasi_pada' => 'datetime',
+            'auto_approved' => 'boolean',
             'deleted_at' => 'datetime',
         ];
     }

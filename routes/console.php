@@ -31,3 +31,5 @@ Artisan::command('inspire', function () {
 Schedule::command('sipintu:sync')->dailyAt('02:00');
 Schedule::command('absensi:mark-alfa')->dailyAt('00:10');
 Schedule::command('whatsapp:attendance-reminders')->everyMinute()->withoutOverlapping();
+Schedule::command('pkl:escalate-pending-validations')->dailyAt('08:00');
+Schedule::command('pkl:send-siswa-reminders')->dailyAt('09:30');

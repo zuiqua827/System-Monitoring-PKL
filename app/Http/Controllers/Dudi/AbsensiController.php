@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Dudi;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ValidateAbsensiDudiRequest;
 use App\Services\Interfaces\AbsensiServiceInterface;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class AbsensiController extends Controller
@@ -18,12 +21,12 @@ class AbsensiController extends Controller
 
     public function index(Request $request): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()?->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }
 
-        $filters = $request->only(['search', 'tanggal', 'status', 'periode_id']);
+        $filters = $request->only(['search', 'tanggal', 'status', 'status_validasi', 'periode_id']);
         $filters['sort_by'] = $request->query('sort', 'tanggal');
         $filters['sort_direction'] = $request->query('direction', 'desc');
 
@@ -37,18 +40,100 @@ class AbsensiController extends Controller
 
     public function show(int $id): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()?->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }
 
         $absensi = $this->absensiService->findOrFail($id);
-        $absensi->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru']);
+        $absensi->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'validatedBy']);
 
         if ($absensi->penempatanPKL->dudi_id !== $dudi->id) {
             abort(403, 'Anda tidak memiliki akses ke absensi ini.');
         }
 
         return view('dudi.absensi.show', compact('absensi'));
+    }
+
+    public function verify(ValidateAbsensiDudiRequest $request, int $id): RedirectResponse
+    {
+        $user = Auth::user();
+        $dudi = $user?->getEffectiveDudi();
+        if (!$dudi) {
+            abort(403, 'Data DUDI tidak ditemukan.');
+        }
+
+        $absensi = $this->absensiService->findOrFail($id);
+        $this->authorize('verify', $absensi);
+
+        try {
+            $this->absensiService->validateByDudi($absensi, $request->validated(), $user->id);
+
+            return redirect()
+                ->route('dudi.absensi.show', $absensi->id)
+                ->with('success', 'Status validasi kehadiran berhasil disimpan.');
+        } catch (\Throwable $e) {
+            Log::error('Validasi absensi DUDI gagal: ' . $e->getMessage(), [
+                'dudi_id' => $dudi->id,
+                'absensi_id' => $id,
+            ]);
+
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Gagal memvalidasi kehadiran: ' . $e->getMessage());
+        }
+    }
+
+    public function bulkVerify(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+        $dudi = $user?->getEffectiveDudi();
+        if (!$dudi) {
+            abort(403, 'Data DUDI tidak ditemukan.');
+        }
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['integer'],
+            'status_validasi' => ['required', 'string', 'in:disetujui,ditolak'],
+            'catatan_validasi' => ['nullable', 'required_if:status_validasi,ditolak', 'string', 'max:1000'],
+        ], [
+            'ids.required' => 'Pilih minimal satu data absensi.',
+            'status_validasi.required' => 'Tindakan validasi wajib dipilih.',
+            'catatan_validasi.required_if' => 'Catatan wajib diisi apabila kehadiran ditolak.',
+        ]);
+
+        try {
+            $items = \App\Models\Absensi::with('penempatanPKL')
+                ->whereIn('id', $validated['ids'])
+                ->get();
+
+            foreach ($items as $item) {
+                $this->authorize('verify', $item);
+            }
+
+            $count = $this->absensiService->bulkValidateByDudi(
+                $dudi->id,
+                $items->pluck('id')->all(),
+                $validated['status_validasi'],
+                $validated['catatan_validasi'] ?? null,
+                $user->id,
+            );
+
+            return redirect()
+                ->route('dudi.absensi.index')
+                ->with('success', "{$count} data kehadiran berhasil divalidasi.");
+        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            Log::error('Bulk validasi absensi DUDI gagal: ' . $e->getMessage(), [
+                'dudi_id' => $dudi->id,
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', 'Gagal memvalidasi kehadiran terpilih: ' . $e->getMessage());
+        }
     }
 }

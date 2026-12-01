@@ -18,9 +18,66 @@ class CheckOutRequest extends FormRequest
      */
     public function rules(): array
     {
+        $requirePhoto = (bool) config('pkl.absensi.require_photo', true);
+        $allowGallery = (bool) config('pkl.absensi.allow_gallery_upload', false);
+        $maxKb = (int) config('pkl.absensi.max_photo_size_kb', 5120);
+
+        $fotoBase64Rules = [
+            $requirePhoto ? ($allowGallery ? 'required_without:foto_pulang' : 'required') : 'nullable',
+            'nullable',
+            'string',
+            function (string $attribute, mixed $value, \Closure $fail) use ($maxKb): void {
+                if (!is_string($value) || $value === '') {
+                    return;
+                }
+                if (str_contains($value, 'base64,')) {
+                    if (!preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,/i', $value)) {
+                        $fail('Format foto kamera harus berupa gambar JPEG, PNG, atau WEBP.');
+                        return;
+                    }
+                    $value = substr($value, strpos($value, 'base64,') + 7);
+                }
+                $decoded = base64_decode($value, true);
+                if ($decoded === false || @getimagesizefromstring($decoded) === false) {
+                    $fail('Data foto kamera tidak valid.');
+                    return;
+                }
+                if (strlen($decoded) > $maxKb * 1024) {
+                    $fail("Ukuran foto kamera maksimal {$maxKb} KB.");
+                }
+            },
+        ];
+
+        $fotoPulangRules = $allowGallery
+            ? [
+                $requirePhoto ? 'required_without:foto_base64' : 'nullable',
+                'nullable',
+                'image',
+                'mimes:jpeg,png,jpg',
+                "max:{$maxKb}",
+            ]
+            : ['prohibited'];
+
         return [
-            'foto_pulang' => ['nullable', 'image', 'mimes:jpeg,png,jpg', 'max:5120'],
-            'foto_base64' => ['nullable', 'string'],
+            'foto_pulang' => $fotoPulangRules,
+            'foto_base64' => $fotoBase64Rules,
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'accuracy' => ['nullable', 'numeric', 'min:0', 'max:10000'],
+            'lokasi_pulang' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'foto_pulang.required_without' => 'Foto Check Out wajib diambil melalui kamera atau diunggah.',
+            'foto_pulang.prohibited' => 'Upload foto dari galeri tidak diizinkan. Silakan gunakan kamera langsung.',
+            'foto_base64.required' => 'Foto Check Out wajib diambil langsung menggunakan kamera.',
+            'foto_base64.required_without' => 'Foto Check Out wajib diambil melalui kamera atau diunggah.',
         ];
     }
 

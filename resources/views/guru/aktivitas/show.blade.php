@@ -98,6 +98,16 @@
                     </div>
                 @endif
 
+                @if($aktivitas->catatan_reviewer || $aktivitas->approvedBy)
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                        <p class="text-sm font-semibold text-emerald-800">Catatan DUDI:</p>
+                        <p class="mt-1 text-sm text-emerald-700">{{ $aktivitas->catatan_reviewer ?: 'Tidak ada catatan.' }}</p>
+                        @if($aktivitas->approvedBy)
+                            <p class="mt-1 text-xs text-emerald-600">Oleh: {{ $aktivitas->approvedBy->name }} pada {{ $aktivitas->approved_at ? $aktivitas->approved_at->format('d/m/Y H:i') : '-' }}</p>
+                        @endif
+                    </div>
+                @endif
+
                 @if($aktivitas->catatan_guru)
                     <div class="rounded-xl border border-blue-200 bg-blue-50 p-4">
                         <div class="flex items-start gap-3">

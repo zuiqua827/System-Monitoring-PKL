@@ -90,8 +90,8 @@ class AbsensiCamera {
             this.stream = await navigator.mediaDevices.getUserMedia({
                 video: {
                     facingMode: "user",
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
+                    width: { ideal: 720 },
+                    height: { ideal: 540 },
                 },
                 audio: false,
             });
@@ -143,8 +143,8 @@ class AbsensiCamera {
         // Stop camera stream
         this.stopCamera();
 
-        // Store captured image
-        this.capturedImage = this.canvasElement.toDataURL("image/jpeg", 0.85);
+        // Store captured image (lightweight JPEG compression for slow connections)
+        this.capturedImage = this.canvasElement.toDataURL("image/jpeg", 0.75);
 
         // Show preview
         if (this.photoPreview) {
@@ -222,9 +222,18 @@ class AbsensiCamera {
     }
 
     confirmAndSubmit() {
+        if (this.isSubmitting) return;
+
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+            this.showStatus("Koneksi internet terputus. Periksa jaringan Anda lalu coba kirim lagi.", "error");
+            return;
+        }
+
+        this.isSubmitting = true;
+
         if (this.confirmBtn) {
-            this.confirmBtn.style.display = "none";
             this.confirmBtn.disabled = true;
+            this.confirmBtn.textContent = "Mengirim...";
         }
         if (this.retakeBtn) this.retakeBtn.style.display = "none";
 

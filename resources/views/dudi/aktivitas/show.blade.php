@@ -31,8 +31,19 @@
                         <dl class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                             <div class="sm:col-span-2">
                                 <dt class="text-sm font-medium text-slate-500">Judul Kegiatan</dt>
-                                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->judul }}</dd>
+                                <dd class="mt-1 text-sm font-semibold text-slate-900">
+                                    {{ $aktivitas->judul }}
+                                    @if($aktivitas->terlambat_diisi)
+                                        <span class="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Terlambat Diisi</span>
+                                    @endif
+                                </dd>
                             </div>
+                            @if($aktivitas->terlambat_diisi && $aktivitas->alasan_terlambat)
+                            <div class="sm:col-span-2">
+                                <dt class="text-sm font-medium text-slate-500">Alasan Keterlambatan Pengisian</dt>
+                                <dd class="mt-1 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">{{ $aktivitas->alasan_terlambat }}</dd>
+                            </div>
+                            @endif
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Waktu Mulai</dt>
                                 <dd class="mt-1 text-sm font-semibold text-slate-900">{{ \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') }}</dd>
@@ -98,8 +109,8 @@
                                 </div>
                                 
                                 <div>
-                                    <label for="catatan_guru" class="block text-sm font-medium text-slate-700">Catatan / Komentar (Opsional)</label>
-                                    <textarea name="catatan_guru" id="catatan_guru" rows="3" class="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Berikan komentar untuk aktivitas ini..."></textarea>
+                                    <label for="catatan_reviewer" class="block text-sm font-medium text-slate-700">Catatan / Komentar DUDI (Opsional)</label>
+                                    <textarea name="catatan_reviewer" id="catatan_reviewer" rows="3" class="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Berikan komentar untuk aktivitas ini..."></textarea>
                                 </div>
                                 
                                 <button type="submit" class="w-full flex justify-center py-2 px-4 border border-transparent rounded-xl shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
@@ -110,7 +121,7 @@
                             <div class="mt-4">
                                 <p class="text-sm font-medium text-slate-500">Komentar / Catatan Evaluasi:</p>
                                 <div class="mt-2 rounded-xl bg-slate-50 p-4 border border-slate-200">
-                                    <p class="text-sm text-slate-700">{{ $aktivitas->catatan_guru ?? 'Tidak ada catatan.' }}</p>
+                                    <p class="text-sm text-slate-700">{{ $aktivitas->catatan_reviewer ?? $aktivitas->catatan_guru ?? 'Tidak ada catatan.' }}</p>
                                 </div>
                             </div>
                             @if($aktivitas->validatedBy)

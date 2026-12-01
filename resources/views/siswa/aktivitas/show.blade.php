@@ -129,12 +129,23 @@
                             {{ $aktivitas->status === 'disetujui' ? 'Aktivitas Disetujui' : 'Aktivitas Ditolak' }}
                         </p>
                         <p class="mt-1 text-sm {{ $aktivitas->status === 'disetujui' ? 'text-emerald-700' : 'text-red-700' }}">
-                            {{ $aktivitas->catatan_guru ?: 'Tidak ada catatan.' }}
+                            {{ $aktivitas->catatan_reviewer ?: ($aktivitas->catatan_guru ?: 'Tidak ada catatan.') }}
                         </p>
-                        @if($aktivitas->validatedBy)
+                        @if($aktivitas->approvedBy)
+                            <p class="mt-1 text-xs {{ $aktivitas->status === 'disetujui' ? 'text-emerald-600' : 'text-red-600' }}">
+                                Oleh DUDI ({{ $aktivitas->approvedBy->name }}) pada {{ $aktivitas->approved_at ? $aktivitas->approved_at->format('d/m/Y H:i') : '-' }}
+                            </p>
+                        @elseif($aktivitas->validatedBy)
                             <p class="mt-1 text-xs {{ $aktivitas->status === 'disetujui' ? 'text-emerald-600' : 'text-red-600' }}">
                                 Oleh: {{ $aktivitas->validatedBy->name }} pada {{ $aktivitas->validated_at ? $aktivitas->validated_at->format('d/m/Y H:i') : '-' }}
                             </p>
+                        @endif
+                        @if($aktivitas->status === 'ditolak')
+                            <div class="mt-3">
+                                <a href="{{ route('siswa.aktivitas.edit', $aktivitas->id) }}" class="inline-flex items-center rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-red-700">
+                                    Perbaiki & Kirim Ulang
+                                </a>
+                            </div>
                         @endif
                     </div>
                 </div>

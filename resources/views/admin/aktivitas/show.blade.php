@@ -120,14 +120,30 @@
                 </div>
             </div>
 
-            {{-- Informasi Validasi Guru --}}
-            @if($aktivitas->catatan_guru || $aktivitas->validatedBy)
+            {{-- Informasi Validasi DUDI & Guru --}}
+            @if($aktivitas->catatan_reviewer || $aktivitas->approvedBy || $aktivitas->catatan_guru || $aktivitas->validatedBy)
             <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
                 <div class="border-b border-slate-100 px-6 py-5">
-                    <h3 class="text-base font-bold text-slate-900">Validasi Guru</h3>
-                    <p class="mt-1 text-sm text-slate-500">Informasi validasi dari guru pembimbing</p>
+                    <h3 class="text-base font-bold text-slate-900">Validasi DUDI &amp; Guru</h3>
+                    <p class="mt-1 text-sm text-slate-500">Informasi validasi dari DUDI dan guru pembimbing</p>
                 </div>
                 <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+                    @if($aktivitas->approvedBy)
+                    <div class="bg-white p-5">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Divalidasi DUDI Oleh</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approvedBy->name }}</p>
+                    </div>
+                    <div class="bg-white p-5">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal Validasi DUDI</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approved_at ? $aktivitas->approved_at->format('d/m/Y H:i') : '-' }}</p>
+                    </div>
+                    @endif
+                    @if($aktivitas->catatan_reviewer)
+                    <div class="bg-white p-5 sm:col-span-2">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan DUDI</p>
+                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->catatan_reviewer }}</p>
+                    </div>
+                    @endif
                     @if($aktivitas->validatedBy)
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Divalidasi Oleh</p>

@@ -1233,10 +1233,20 @@ class SiPintuRepository implements SiPintuRepositoryInterface
     public function verifyCredentials(string $identity, string $password): array
     {
         $baseUrl = rtrim((string) config('services.sipintu.api_url', ''), '/');
+        if ($baseUrl === '') {
+            return [
+                'success' => false,
+                'status' => null,
+                'data' => null,
+                'message' => 'URL API SiPintu belum dikonfigurasi.',
+            ];
+        }
+
         $url = $baseUrl . '/api/v1/auth/verify-credentials';
+        $timeout = min(15, max(1, (int) config('services.sipintu.sso_timeout', 15)));
 
         try {
-            $client = $this->httpClient()->timeout(15);
+            $client = $this->probeClient($timeout);
             $response = $client->post($url, [
                 'identity' => $identity,
                 'password' => $password,

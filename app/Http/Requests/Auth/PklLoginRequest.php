@@ -6,10 +6,12 @@ namespace App\Http\Requests\Auth;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\Interfaces\SiPintuServiceInterface;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -119,7 +121,7 @@ class PklLoginRequest extends FormRequest
             $this->boolean('remember'),
         );
 
-        if (! $authenticated) {
+        if (! $authenticated && ! $this->tryAuthenticateWithSiPintu($user, $password, [$email, $user->siswa->nis])) {
             $this->throwFailedLogin('email');
         }
 
@@ -133,18 +135,59 @@ class PklLoginRequest extends FormRequest
      */
     private function authenticateEmailRole(string $role): void
     {
-        $credentials = $this->only('email', 'password');
+        $email = (string) $this->input('email');
+        $password = (string) $this->input('password');
+        $expectedRole = $role === 'guru'
+            ? UserRole::GURU->value
+            : UserRole::DUDI->value;
 
-        if (! Auth::attempt($credentials, $this->boolean('remember'))) {
-            $this->throwFailedLogin('email');
+        if (! Auth::attempt(['email' => $email, 'password' => $password], $this->boolean('remember'))) {
+            /** @var User|null $user */
+            $user = User::query()
+                ->where('email', $email)
+                ->with(['roles', 'dudi', 'guru'])
+                ->first();
+
+            if ($user === null) {
+                $this->throwFailedLogin('email');
+            }
+
+            if (! $user->hasRole($expectedRole)) {
+                $this->throwCrossRole('email');
+            }
+
+            if ($expectedRole === UserRole::DUDI->value) {
+                $dudi = $user->dudi;
+                if ($dudi === null || ! $dudi->status_aktif) {
+                    RateLimiter::hit($this->throttleKey());
+
+                    throw ValidationException::withMessages([
+                        'email' => $dudi === null
+                            ? 'Data profil DUDI tidak ditemukan untuk akun ini.'
+                            : 'Akun DUDI Anda sedang dinonaktifkan. Silakan hubungi pihak sekolah.',
+                    ]);
+                }
+
+                if (! $dudi->sso_enabled) {
+                    $this->throwFailedLogin('email');
+                }
+            }
+
+            $identities = $expectedRole === UserRole::GURU->value
+                ? [$email, $user->guru?->nip]
+                : [$email];
+
+            if (! $this->tryAuthenticateWithSiPintu($user, $password, $identities)) {
+                $this->throwFailedLogin('email');
+            }
+
+            RateLimiter::clear($this->throttleKey());
+
+            return;
         }
 
         /** @var User $user */
         $user = Auth::user();
-
-        $expectedRole = $role === 'guru'
-            ? UserRole::GURU->value
-            : UserRole::DUDI->value;
 
         if (! $user->hasRole($expectedRole)) {
             Auth::logout();
@@ -176,6 +219,58 @@ class PklLoginRequest extends FormRequest
         }
 
         RateLimiter::clear($this->throttleKey());
+    }
+
+    /**
+     * Fallback credential verification against SiPintu when the user's password was updated there.
+     *
+     * @param  array<int, string|null>  $identities
+     */
+    private function tryAuthenticateWithSiPintu(User $user, string $password, array $identities): bool
+    {
+        if ($user->hasRole(UserRole::SUPER_ADMIN->value)) {
+            return false;
+        }
+
+        if (trim((string) config('services.sipintu.api_url', '')) === '') {
+            return false;
+        }
+
+        $candidates = array_values(array_unique(array_filter(
+            array_map(static fn (?string $value): string => trim((string) $value), $identities),
+            static fn (string $value): bool => $value !== '',
+        )));
+
+        if ($candidates === []) {
+            return false;
+        }
+
+        /** @var SiPintuServiceInterface $siPintuService */
+        $siPintuService = app(SiPintuServiceInterface::class);
+
+        foreach ($candidates as $identity) {
+            $result = $siPintuService->verifyCredentials($identity, $password);
+            $isSuccess = (bool) ($result['success'] ?? false);
+            $data = is_array($result['data'] ?? null) ? $result['data'] : [];
+            $isValidPayload = ($data['valid'] ?? true) !== false && ($data['success'] ?? true) !== false;
+
+            if ($isSuccess && $isValidPayload) {
+                $user->forceFill([
+                    'password' => Hash::make($password),
+                ])->save();
+
+                Auth::login($user, $this->boolean('remember'));
+
+                return true;
+            }
+
+            $status = $result['status'] ?? null;
+            if ($status === null || (is_int($status) && $status >= 500)) {
+                break;
+            }
+        }
+
+        return false;
     }
 
     /**

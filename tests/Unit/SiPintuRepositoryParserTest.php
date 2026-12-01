@@ -89,4 +89,35 @@ class SiPintuRepositoryParserTest extends TestCase
         $this->assertSame(200, $teacherResult['http_status']);
         $this->assertNull($teacherResult['count']);
     }
+
+    public function test_verify_credentials_returns_error_when_api_url_is_empty(): void
+    {
+        config(['services.sipintu.api_url' => '']);
+
+        /** @var SiPintuRepositoryInterface $repo */
+        $repo = app(SiPintuRepositoryInterface::class);
+
+        $result = $repo->verifyCredentials('1234@smkn1bangsri.sch.id', 'new-password');
+
+        $this->assertFalse($result['success']);
+        $this->assertNull($result['status']);
+    }
+
+    public function test_verify_credentials_posts_identity_and_password_to_sipintu(): void
+    {
+        Http::fake([
+            'https://sipintu.test/api/v1/auth/verify-credentials' => Http::response([
+                'valid' => true,
+            ], 200),
+        ]);
+
+        /** @var SiPintuRepositoryInterface $repo */
+        $repo = app(SiPintuRepositoryInterface::class);
+
+        $result = $repo->verifyCredentials('1234@smkn1bangsri.sch.id', 'new-password');
+
+        $this->assertTrue($result['success']);
+        $this->assertSame(200, $result['status']);
+        $this->assertSame(['valid' => true], $result['data']);
+    }
 }

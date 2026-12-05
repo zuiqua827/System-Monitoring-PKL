@@ -75,6 +75,37 @@
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Pulang</p>
                     <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ?? '-' }}</p>
                 </div>
+                <div class="bg-white px-6 py-4">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Koordinat Masuk</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">
+                        @if($absensi->latitude_masuk !== null && $absensi->longitude_masuk !== null)
+                            {{ number_format((float) $absensi->latitude_masuk, 6) }}, {{ number_format((float) $absensi->longitude_masuk, 6) }}
+                        @else
+                            {{ $absensi->lokasi_masuk ?? '-' }}
+                        @endif
+                    </p>
+                </div>
+                <div class="bg-white px-6 py-4">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Koordinat Pulang</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">
+                        @if($absensi->latitude_keluar !== null && $absensi->longitude_keluar !== null)
+                            {{ number_format((float) $absensi->latitude_keluar, 6) }}, {{ number_format((float) $absensi->longitude_keluar, 6) }}
+                        @else
+                            {{ $absensi->lokasi_pulang ?? '-' }}
+                        @endif
+                    </p>
+                </div>
+                @if($absensi->jarak !== null)
+                <div class="bg-white px-6 py-4 sm:col-span-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jarak ke Titik PKL</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">
+                        {{ number_format((float) $absensi->jarak, 1) }} meter
+                        @if($absensi->radius !== null)
+                            <span class="text-xs text-slate-500">(Batas radius: {{ $absensi->radius }} m)</span>
+                        @endif
+                    </p>
+                </div>
+                @endif
                 @if($absensi->foto_masuk)
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Foto Masuk</p>

@@ -299,6 +299,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     $photoResult['catatan'],
                 ]);
 
+                $defaultLokasiMasuk = (!empty($data['latitude']) && !empty($data['longitude']))
+                    ? $data['latitude'] . ', ' . $data['longitude']
+                    : null;
+
                 return $this->absensiRepository->create([
                     'penempatan_pkl_id' => $penempatanPklId,
                     'tanggal' => $waktuPresensi->toDateString(),
@@ -307,13 +311,14 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     'mode_kerja' => $modeKerja,
                     'status_validasi' => ValidasiStatus::MENUNGGU_VALIDASI->value,
                     'keterangan' => $keterangan,
-                    'lokasi_masuk' => $data['lokasi_masuk'] ?? null,
+                    'lokasi_masuk' => !empty($data['lokasi_masuk']) ? $data['lokasi_masuk'] : $defaultLokasiMasuk,
                     'foto_masuk' => $fotoPath,
                     'latitude_masuk' => $data['latitude'] ?? null,
                     'longitude_masuk' => $data['longitude'] ?? null,
                     'radius' => $gpsCheck['radius'],
                     'jarak' => $gpsCheck['jarak'],
                     'lokasi_valid' => $gpsCheck['lokasi_valid'],
+                    'validasi_lokasi_aktif' => $gpsCheck['validasi_lokasi_aktif'],
                     'di_luar_radius' => $gpsCheck['di_luar_radius'],
                     'gps_tidak_tersedia' => $gpsCheck['gps_tidak_tersedia'],
                     'foto_mencurigakan' => $photoResult['mencurigakan'],
@@ -383,30 +388,33 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     throw new \RuntimeException('Kehadiran sudah disetujui oleh DUDI dan terkunci dari perubahan siswa.');
                 }
 
-                $gpsCheck = null;
-                if (config('pkl.absensi.enforce_checkout_radius', true)) {
-                    $gpsCheck = $this->validateGpsRadius($penempatanPklId, $data);
-                }
+                $enforceCheckoutRadius = (bool) config('pkl.absensi.enforce_checkout_radius', true);
+                $gpsCheck = $this->validateGpsRadius($penempatanPklId, $data, $enforceCheckoutRadius);
 
                 $photoResult = $this->storePresensiPhoto($data, 'foto_pulang', 'absensi/foto_pulang', $waktuPresensi);
                 $fotoPath = $photoResult['path'];
 
                 $catatanList = array_filter([
                     $todayAbsensi->catatan_keamanan,
-                    $gpsCheck !== null && $gpsCheck['di_luar_radius'] ? 'Check Out di luar radius' : null,
-                    $gpsCheck !== null && $gpsCheck['gps_tidak_tersedia'] ? 'GPS tidak tersedia saat Check Out' : null,
+                    $gpsCheck['di_luar_radius'] ? 'Check Out di luar radius' : null,
+                    $gpsCheck['gps_tidak_tersedia'] ? 'GPS tidak tersedia saat Check Out' : null,
                     $photoResult['catatan'],
                 ]);
 
+                $defaultLokasiPulang = (!empty($data['latitude']) && !empty($data['longitude']))
+                    ? $data['latitude'] . ', ' . $data['longitude']
+                    : null;
+
                 return $this->absensiRepository->update($todayAbsensi, [
                     'jam_keluar' => $waktuPresensi->format('H:i:s'),
-                    'lokasi_pulang' => $data['lokasi_pulang'] ?? null,
+                    'lokasi_pulang' => !empty($data['lokasi_pulang']) ? $data['lokasi_pulang'] : $defaultLokasiPulang,
                     'foto_pulang' => $fotoPath,
                     'latitude_keluar' => $data['latitude'] ?? null,
                     'longitude_keluar' => $data['longitude'] ?? null,
                     'accuracy' => $data['accuracy'] ?? $todayAbsensi->accuracy,
-                    'di_luar_radius' => $todayAbsensi->di_luar_radius || ($gpsCheck['di_luar_radius'] ?? false),
-                    'gps_tidak_tersedia' => $todayAbsensi->gps_tidak_tersedia || ($gpsCheck['gps_tidak_tersedia'] ?? false),
+                    'lokasi_valid' => $todayAbsensi->lokasi_valid && $gpsCheck['lokasi_valid'],
+                    'di_luar_radius' => $todayAbsensi->di_luar_radius || $gpsCheck['di_luar_radius'],
+                    'gps_tidak_tersedia' => $todayAbsensi->gps_tidak_tersedia || $gpsCheck['gps_tidak_tersedia'],
                     'foto_mencurigakan' => $todayAbsensi->foto_mencurigakan || $photoResult['mencurigakan'],
                     'catatan_keamanan' => $catatanList !== [] ? implode(' | ', array_unique($catatanList)) : null,
                 ]);
@@ -691,93 +699,133 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      * @return array{radius: int, jarak: float|null, lokasi_valid: bool, di_luar_radius: bool, gps_tidak_tersedia: bool, catatan: string|null}
      * @throws \RuntimeException If outside radius or GPS required but not available
      */
-    private function validateGpsRadius(int $penempatanPklId, array $data): array
+    /**
+     * Validate student GPS coordinates and evaluate geofence distance (SRS FR-02).
+     *
+     * Rules:
+     * 1. Student coordinates (latitude & longitude) are required and must not be null/empty.
+     * 2. If the placement is in WFH mode, validate against approved WFH coordinates/radius when configured.
+     * 3. If DUDI coordinates are null or (0, 0), safely skip radius blocking (fallback aman) while
+     *    still storing the student's actual coordinates on the attendance record.
+     * 4. If DUDI/WFH coordinates are configured and placement `validasi_lokasi` is active, enforce
+     *    distance check when `enforce_radius` is enabled.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{radius: int|null, jarak: float|null, lokasi_valid: bool, validasi_lokasi_aktif: bool, di_luar_radius: bool, gps_tidak_tersedia: bool, catatan: string|null}
+     */
+    private function validateGpsRadius(int $penempatanPklId, array $data, ?bool $enforceRadiusOverride = null): array
     {
         $maxRadius = (int) config('pkl.absensi.max_radius_meters', self::MAX_RADIUS_METERS);
-        $enforceRadius = (bool) config('pkl.absensi.enforce_radius', true);
-
-        // Get DUDI location from the penempatan
-        /** @var PenempatanPKL|null $penempatan */
-        $penempatan = PenempatanPKL::with('dudi')->find($penempatanPklId);
-
-        if ($penempatan === null || $penempatan->dudi === null) {
-            return [
-                'radius' => $maxRadius,
-                'jarak' => null,
-                'lokasi_valid' => false,
-                'di_luar_radius' => false,
-                'gps_tidak_tersedia' => true,
-                'catatan' => 'Data DUDI tidak ditemukan saat pengecekan GPS.',
-            ];
-        }
+        $enforceRadius = $enforceRadiusOverride ?? (bool) config('pkl.absensi.enforce_radius', true);
 
         $hasUserCoords = array_key_exists('latitude', $data)
             && array_key_exists('longitude', $data)
             && $data['latitude'] !== null
             && $data['longitude'] !== null
             && $data['latitude'] !== ''
-            && $data['longitude'] !== '';
+            && $data['longitude'] !== ''
+            && is_numeric($data['latitude'])
+            && is_numeric($data['longitude']);
 
-        $dudiLat = (float) $penempatan->dudi->latitude;
-        $dudiLng = (float) $penempatan->dudi->longitude;
-
-        // If DUDI has no coordinates configured, skip radius enforcement
-        if ($dudiLat === 0.0 && $dudiLng === 0.0) {
-            return [
-                'radius' => $maxRadius,
-                'jarak' => null,
-                'lokasi_valid' => false,
-                'di_luar_radius' => false,
-                'gps_tidak_tersedia' => !$hasUserCoords,
-                'catatan' => !$hasUserCoords ? 'GPS tidak tersedia (koordinat DUDI belum diset).' : null,
-            ];
+        // FR-02: Prevent attendance submission when student coordinates are empty/null
+        if (!$hasUserCoords) {
+            throw new \RuntimeException('Koordinat lokasi GPS wajib dikirim. Pastikan izin lokasi GPS aktif dan lokasi sudah terkunci.');
         }
 
-        if (!$hasUserCoords) {
-            if (config('pkl.absensi.require_gps_when_dudi_has_coords', true)) {
-                throw new \RuntimeException('Lokasi GPS wajib diaktifkan untuk melakukan presensi di lokasi DUDI ini.');
-            }
+        /** @var PenempatanPKL|null $penempatan */
+        $penempatan = PenempatanPKL::with('dudi')->find($penempatanPklId);
 
+        if ($penempatan === null || $penempatan->dudi === null) {
             return [
-                'radius' => $maxRadius,
+                'radius' => null,
                 'jarak' => null,
-                'lokasi_valid' => false,
+                'lokasi_valid' => true,
+                'validasi_lokasi_aktif' => false,
                 'di_luar_radius' => false,
-                'gps_tidak_tersedia' => true,
-                'catatan' => 'GPS tidak tersedia saat presensi.',
+                'gps_tidak_tersedia' => false,
+                'catatan' => null,
             ];
         }
 
         $userLat = (float) $data['latitude'];
         $userLng = (float) $data['longitude'];
+        $modeKerja = method_exists($penempatan, 'getEffectiveModeKerja')
+            ? $penempatan->getEffectiveModeKerja()
+            : 'WFO';
+        $validasiPenempatanAktif = (bool) ($penempatan->validasi_lokasi ?? true);
+
+        if ($modeKerja === 'WFH') {
+            $allowedRadius = method_exists($penempatan, 'getEffectiveWfhRadius')
+                ? $penempatan->getEffectiveWfhRadius()
+                : $maxRadius;
+            $rawLat = $penempatan->wfh_latitude;
+            $rawLng = $penempatan->wfh_longitude;
+        } else {
+            $allowedRadius = $maxRadius;
+            $rawLat = $penempatan->dudi->latitude;
+            $rawLng = $penempatan->dudi->longitude;
+        }
+
+        $targetLat = $rawLat !== null ? (float) $rawLat : 0.0;
+        $targetLng = $rawLng !== null ? (float) $rawLng : 0.0;
+        $hasTargetCoords = $rawLat !== null && $rawLng !== null && ($targetLat !== 0.0 || $targetLng !== 0.0);
+
+        // Safe fallback when DUDI (or WFH) coordinates have not been configured yet:
+        // Do NOT block the student; record their GPS coordinates cleanly.
+        if (!$hasTargetCoords) {
+            return [
+                'radius' => null,
+                'jarak' => null,
+                'lokasi_valid' => true,
+                'validasi_lokasi_aktif' => false,
+                'di_luar_radius' => false,
+                'gps_tidak_tersedia' => false,
+                'catatan' => null,
+            ];
+        }
 
         // Calculate distance using Haversine formula
-        $distance = $this->haversineDistance($userLat, $userLng, $dudiLat, $dudiLng);
+        $distance = $this->haversineDistance($userLat, $userLng, $targetLat, $targetLng);
         $roundedDistance = round($distance, 2);
 
-        // Check if within radius
-        if ($distance > $maxRadius) {
+        // If admin/guru explicitly disabled geofence for this placement, allow and log distance
+        if (!$validasiPenempatanAktif) {
+            return [
+                'radius' => $allowedRadius,
+                'jarak' => $roundedDistance,
+                'lokasi_valid' => true,
+                'validasi_lokasi_aktif' => false,
+                'di_luar_radius' => false,
+                'gps_tidak_tersedia' => false,
+                'catatan' => null,
+            ];
+        }
+
+        // Check if within configured geofence radius
+        if ($distance > $allowedRadius) {
             $jarakText = number_format($distance, 0, ',', '.');
             if ($enforceRadius) {
                 throw new \RuntimeException(
-                    "Anda berada {$jarakText} m dari lokasi, maksimal {$maxRadius} m."
+                    "Anda berada {$jarakText} m dari lokasi, maksimal {$allowedRadius} m."
                 );
             }
 
             return [
-                'radius' => $maxRadius,
+                'radius' => $allowedRadius,
                 'jarak' => $roundedDistance,
                 'lokasi_valid' => false,
+                'validasi_lokasi_aktif' => true,
                 'di_luar_radius' => true,
                 'gps_tidak_tersedia' => false,
-                'catatan' => "Presensi di luar radius ({$jarakText} m, maksimal {$maxRadius} m).",
+                'catatan' => "Presensi di luar radius ({$jarakText} m, maksimal {$allowedRadius} m).",
             ];
         }
 
         return [
-            'radius' => $maxRadius,
+            'radius' => $allowedRadius,
             'jarak' => $roundedDistance,
             'lokasi_valid' => true,
+            'validasi_lokasi_aktif' => true,
             'di_luar_radius' => false,
             'gps_tidak_tersedia' => false,
             'catatan' => null,

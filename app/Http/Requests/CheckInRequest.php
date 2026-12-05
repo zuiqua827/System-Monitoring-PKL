@@ -90,6 +90,8 @@ class CheckInRequest extends FormRequest
             'foto_masuk.prohibited' => 'Upload foto dari galeri tidak diizinkan. Silakan gunakan kamera langsung.',
             'foto_base64.required' => 'Foto Check In wajib diambil langsung menggunakan kamera.',
             'foto_base64.required_without' => 'Foto Check In wajib diambil melalui kamera atau diunggah.',
+            'latitude.between' => 'Koordinat latitude tidak valid.',
+            'longitude.between' => 'Koordinat longitude tidak valid.',
         ];
     }
 
@@ -103,6 +105,10 @@ class CheckInRequest extends FormRequest
         return [
             'foto_masuk' => 'Foto Masuk',
             'foto_base64' => 'Foto Kamera',
+            'latitude' => 'Latitude',
+            'longitude' => 'Longitude',
+            'accuracy' => 'Akurasi GPS',
+            'lokasi_masuk' => 'Lokasi Masuk',
         ];
     }
 

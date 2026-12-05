@@ -1,10 +1,13 @@
 /**
- * Absensi Camera Module
+ * Absensi Camera & Geolocation Module (SRS FR-01 & FR-02)
  *
  * Features:
- * - Real-time camera capture using getUserMedia()
- * - HTML5 Canvas watermark with student info
- * - Fallback to file upload if camera not supported
+ * - FR-01: Front camera ('user') shows mirrored live preview (scaleX(-1)) for natural UX,
+ *   while captured canvas/photo is ALWAYS saved in normal (non-mirrored) orientation.
+ *   Rear camera ('environment') is neither mirrored in preview nor in captured output.
+ * - FR-02: High-accuracy GPS acquisition (enableHighAccuracy: true) with clear status feedback,
+ *   specific error messages, retry capability, and strict guard preventing submission when
+ *   coordinates are missing/null.
  */
 
 class AbsensiCamera {
@@ -18,11 +21,35 @@ class AbsensiCamera {
         this.photoInput = document.getElementById(
             options.photoInputId || "foto_base64",
         );
+        this.latInput = document.getElementById(
+            options.latInputId || "latitude",
+        );
+        this.lngInput = document.getElementById(
+            options.lngInputId || "longitude",
+        );
+        this.accuracyInput = document.getElementById(
+            options.accuracyInputId || "accuracy",
+        );
         this.statusElement = document.getElementById(
             options.statusId || "camera-status",
         );
+        this.gpsStatusElement = document.getElementById(
+            options.gpsStatusId || "gps-status",
+        );
+        this.gpsLatElement = document.getElementById(
+            options.gpsLatId || "gps-lat",
+        );
+        this.gpsLngElement = document.getElementById(
+            options.gpsLngId || "gps-lng",
+        );
+        this.gpsAccuracyElement = document.getElementById(
+            options.gpsAccuracyId || "gps-accuracy",
+        );
         this.captureBtn = document.getElementById(
             options.captureBtnId || "btn-capture",
+        );
+        this.switchCameraBtn = document.getElementById(
+            options.switchCameraBtnId || "btn-switch-camera",
         );
         this.retakeBtn = document.getElementById(
             options.retakeBtnId || "btn-retake",
@@ -42,9 +69,17 @@ class AbsensiCamera {
 
         this.stream = null;
         this.capturedImage = null;
+        this.currentPosition = null;
+        this.isSubmitting = false;
+        this.facingMode = options.facingMode || "user"; // 'user' (front) or 'environment' (rear)
+        this.isFrontCamera = this.facingMode !== "environment";
         this.watermarkData = options.watermarkData || {};
         this.onComplete = options.onComplete || null;
+        this.onLocationUpdate = options.onLocationUpdate || null;
         this.mode = options.mode || "checkin"; // 'checkin' or 'checkout'
+        this.confirmDefaultLabel = this.confirmBtn
+            ? this.confirmBtn.innerHTML
+            : "";
 
         this._bindEvents();
         this.init();
@@ -54,20 +89,30 @@ class AbsensiCamera {
         if (this.captureBtn) {
             this.captureBtn.addEventListener("click", () => this.capturePhoto());
         }
+        if (this.switchCameraBtn) {
+            this.switchCameraBtn.addEventListener("click", () =>
+                this.switchCamera(),
+            );
+        }
         if (this.retakeBtn) {
             this.retakeBtn.addEventListener("click", () => this.retakePhoto());
         }
         if (this.confirmBtn) {
-            this.confirmBtn.addEventListener("click", () => this.confirmAndSubmit());
+            this.confirmBtn.addEventListener("click", () =>
+                this.confirmAndSubmit(),
+            );
         }
     }
 
     async init() {
+        // Start GPS lookup and camera stream concurrently so UI feels responsive
+        const gpsPromise = this.getLocation().catch(() => {});
+
         try {
             await this.startCamera();
         } catch (error) {
             this.showStatus(
-                "Kamera tidak tersedia. Gunakan unggah foto.",
+                error.message || "Kamera tidak tersedia. Gunakan unggah foto.",
                 "warning",
             );
             if (this.fileUpload) {
@@ -77,11 +122,184 @@ class AbsensiCamera {
                 this.fileUploadContainer.style.display = "block";
             }
         }
+
+        await gpsPromise;
+    }
+
+    /**
+     * Acquire high-accuracy GPS coordinates and update status UI.
+     */
+    getLocation() {
+        this._updateGpsUi("searching", "Mencari lokasi...");
+
+        return new Promise((resolve, reject) => {
+            if (typeof navigator === "undefined" || !navigator.geolocation) {
+                const msg =
+                    "Browser perangkat ini tidak mendukung fitur Geolocation (GPS).";
+                this._updateGpsUi("error", msg);
+                reject(new Error(msg));
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    const accuracy = position.coords.accuracy;
+
+                    this.currentPosition = {
+                        latitude: lat,
+                        longitude: lng,
+                        accuracy: accuracy,
+                    };
+
+                    if (this.latInput) this.latInput.value = String(lat);
+                    if (this.lngInput) this.lngInput.value = String(lng);
+                    if (this.accuracyInput) {
+                        this.accuracyInput.value =
+                            accuracy !== null && accuracy !== undefined
+                                ? String(accuracy)
+                                : "";
+                    }
+
+                    this._updateGpsUi("locked", "Lokasi terkunci", {
+                        latitude: lat,
+                        longitude: lng,
+                        accuracy: accuracy,
+                    });
+
+                    if (typeof this.onLocationUpdate === "function") {
+                        this.onLocationUpdate(this.currentPosition);
+                    }
+
+                    this._syncConfirmButtonState();
+                    resolve(this.currentPosition);
+                },
+                (error) => {
+                    this.currentPosition = null;
+                    if (this.latInput) this.latInput.value = "";
+                    if (this.lngInput) this.lngInput.value = "";
+                    if (this.accuracyInput) this.accuracyInput.value = "";
+
+                    let message = "Gagal mendapatkan lokasi GPS.";
+                    if (error.code === 1) {
+                        message =
+                            "Izin akses lokasi ditolak. Aktifkan izin lokasi di browser lalu klik Coba Lagi GPS.";
+                    } else if (error.code === 2) {
+                        message =
+                            "Sinyal GPS tidak tersedia. Pastikan layanan lokasi perangkat Anda aktif.";
+                    } else if (error.code === 3) {
+                        message =
+                            "Waktu pencarian lokasi habis (timeout). Pindah ke area terbuka lalu klik Coba Lagi GPS.";
+                    }
+
+                    this._updateGpsUi("error", message);
+                    this._syncConfirmButtonState();
+                    reject(new Error(message));
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0,
+                },
+            );
+        });
+    }
+
+    _updateGpsUi(state, message, coords = null) {
+        if (this.gpsStatusElement) {
+            this.gpsStatusElement.textContent = message;
+            if (state === "locked") {
+                this.gpsStatusElement.className =
+                    "inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800";
+            } else if (state === "searching") {
+                this.gpsStatusElement.className =
+                    "inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800";
+            } else {
+                this.gpsStatusElement.className =
+                    "inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800";
+            }
+        }
+
+        if (coords) {
+            if (this.gpsLatElement) {
+                this.gpsLatElement.textContent = Number(
+                    coords.latitude,
+                ).toFixed(6);
+            }
+            if (this.gpsLngElement) {
+                this.gpsLngElement.textContent = Number(
+                    coords.longitude,
+                ).toFixed(6);
+            }
+            if (this.gpsAccuracyElement) {
+                this.gpsAccuracyElement.textContent =
+                    coords.accuracy !== null && coords.accuracy !== undefined
+                        ? `±${Math.round(Number(coords.accuracy))} m`
+                        : "-";
+            }
+        } else if (state === "error") {
+            if (this.gpsLatElement) this.gpsLatElement.textContent = "-";
+            if (this.gpsLngElement) this.gpsLngElement.textContent = "-";
+            if (this.gpsAccuracyElement)
+                this.gpsAccuracyElement.textContent = "-";
+        }
+    }
+
+    hasValidCoordinates() {
+        if (
+            this.currentPosition &&
+            typeof this.currentPosition.latitude === "number" &&
+            !Number.isNaN(this.currentPosition.latitude) &&
+            typeof this.currentPosition.longitude === "number" &&
+            !Number.isNaN(this.currentPosition.longitude)
+        ) {
+            return true;
+        }
+
+        const latVal = this.latInput ? this.latInput.value.trim() : "";
+        const lngVal = this.lngInput ? this.lngInput.value.trim() : "";
+
+        return (
+            latVal !== "" &&
+            lngVal !== "" &&
+            !Number.isNaN(Number(latVal)) &&
+            !Number.isNaN(Number(lngVal))
+        );
+    }
+
+    _syncConfirmButtonState() {
+        if (!this.confirmBtn || this.isSubmitting) return;
+
+        if (this.capturedImage) {
+            const gpsReady = this.hasValidCoordinates();
+            this.confirmBtn.disabled = !gpsReady;
+            this.confirmBtn.title = gpsReady
+                ? ""
+                : "Menunggu lokasi GPS terkunci sebelum mengirim presensi";
+        }
+    }
+
+    async switchCamera() {
+        this.facingMode =
+            this.facingMode === "environment" ? "user" : "environment";
+        try {
+            await this.startCamera();
+        } catch (error) {
+            // Revert to previous mode if target camera is unavailable on desktop/laptop
+            this.facingMode =
+                this.facingMode === "environment" ? "user" : "environment";
+            this.showStatus(
+                "Kamera alternatif tidak tersedia pada perangkat ini.",
+                "warning",
+            );
+            await this.startCamera().catch(() => {});
+        }
     }
 
     async startCamera() {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            throw new Error("Camera API not supported");
+            throw new Error("Browser ini tidak mendukung akses kamera langsung.");
         }
 
         try {
@@ -89,36 +307,62 @@ class AbsensiCamera {
 
             this.stream = await navigator.mediaDevices.getUserMedia({
                 video: {
-                    facingMode: "user",
+                    facingMode: { ideal: this.facingMode },
                     width: { ideal: 720 },
                     height: { ideal: 540 },
                 },
                 audio: false,
             });
 
+            // Detect actual camera facing mode from media track settings
+            const videoTrack = this.stream.getVideoTracks()[0];
+            const trackSettings =
+                videoTrack && typeof videoTrack.getSettings === "function"
+                    ? videoTrack.getSettings()
+                    : {};
+            const activeFacing = trackSettings.facingMode || this.facingMode;
+            this.isFrontCamera = activeFacing !== "environment";
+
             if (this.videoElement) {
                 this.videoElement.srcObject = this.stream;
+                // FR-01: Mirror ONLY front camera live preview; rear camera stays normal
+                this.videoElement.style.transform = this.isFrontCamera
+                    ? "scaleX(-1)"
+                    : "none";
                 this.videoElement.style.display = "block";
                 this.videoElement.play();
             }
 
+            if (this.photoPreview) {
+                this.photoPreview.style.transform = "none";
+                this.photoPreview.style.display = "none";
+            }
+
             if (this.captureBtn) this.captureBtn.style.display = "inline-flex";
+            if (this.switchCameraBtn)
+                this.switchCameraBtn.style.display = "inline-flex";
             if (this.canvasElement) this.canvasElement.style.display = "none";
             if (this.fileUpload) this.fileUpload.style.display = "none";
-            if (this.fileUploadContainer) this.fileUploadContainer.style.display = "none";
+            if (this.fileUploadContainer)
+                this.fileUploadContainer.style.display = "none";
         } catch (error) {
             if (error.name === "NotAllowedError") {
                 throw new Error(
-                    "Izin kamera ditolak. Silakan izinkan akses kamera.",
+                    "Izin kamera ditolak. Silakan izinkan akses kamera pada browser.",
                 );
             } else if (error.name === "NotFoundError") {
-                throw new Error("Kamera tidak ditemukan.");
+                throw new Error("Kamera tidak ditemukan pada perangkat.");
             } else {
                 throw new Error("Gagal mengakses kamera: " + error.message);
             }
         }
     }
 
+    /**
+     * FR-01: Draw video frame onto canvas using identity matrix (1, 0, 0, 1, 0, 0)
+     * so captured photo is ALWAYS stored in normal orientation (never mirrored/inverted),
+     * regardless of whether front camera preview used CSS scaleX(-1) or rear camera was selected.
+     */
     capturePhoto() {
         if (!this.videoElement || !this.canvasElement) return;
 
@@ -134,20 +378,24 @@ class AbsensiCamera {
         this.canvasElement.width = width;
         this.canvasElement.height = height;
 
-        // Draw video frame to canvas
+        // Explicitly reset any canvas transform so output image is strictly non-mirrored
+        context.save();
+        context.setTransform(1, 0, 0, 1, 0, 0);
         context.drawImage(this.videoElement, 0, 0, width, height);
+        context.restore();
 
-        // Add watermark
+        // Add watermark in normal readable orientation
         this.addWatermark(context, width, height);
 
         // Stop camera stream
         this.stopCamera();
 
-        // Store captured image (lightweight JPEG compression for slow connections)
+        // Store captured image (JPEG compression)
         this.capturedImage = this.canvasElement.toDataURL("image/jpeg", 0.75);
 
-        // Show preview
+        // Show non-mirrored preview of the captured image
         if (this.photoPreview) {
+            this.photoPreview.style.transform = "none";
             this.photoPreview.src = this.capturedImage;
             this.photoPreview.style.display = "block";
         }
@@ -157,23 +405,39 @@ class AbsensiCamera {
             this.photoInput.value = this.capturedImage;
         }
 
-        // Update UI
+        // Update UI controls
         if (this.videoElement) this.videoElement.style.display = "none";
         if (this.captureBtn) this.captureBtn.style.display = "none";
+        if (this.switchCameraBtn) this.switchCameraBtn.style.display = "none";
         if (this.retakeBtn) this.retakeBtn.style.display = "inline-flex";
-        if (this.confirmBtn) this.confirmBtn.style.display = "inline-flex";
+        if (this.confirmBtn) {
+            this.confirmBtn.style.display = "inline-flex";
+            this._syncConfirmButtonState();
+        }
+
+        if (!this.hasValidCoordinates()) {
+            this.showStatus(
+                "Foto diambil. Menunggu lokasi GPS terkunci sebelum dapat dikirim...",
+                "warning",
+            );
+            this.getLocation().catch(() => {});
+        } else if (this.statusElement) {
+            this.statusElement.style.display = "none";
+        }
     }
 
     addWatermark(context, width, height) {
         const data = this.watermarkData;
+        const hasCoords = this.hasValidCoordinates();
+        const boxHeight = hasCoords ? 130 : 110;
 
         // Semi-transparent overlay at bottom
         context.fillStyle = "rgba(0, 0, 0, 0.6)";
-        context.fillRect(0, height - 110, width, 110);
+        context.fillRect(0, height - boxHeight, width, boxHeight);
 
         // Watermark text
         context.fillStyle = "white";
-        context.font = `bold ${Math.max(14, width * 0.025)}px Arial, sans-serif`;
+        context.font = `bold ${Math.max(13, width * 0.023)}px Arial, sans-serif`;
         context.textAlign = "left";
         context.textBaseline = "bottom";
 
@@ -192,8 +456,8 @@ class AbsensiCamera {
             timeZone: "Asia/Jakarta",
         });
 
-        let y = height - 80;
-        const lineHeight = Math.max(18, width * 0.028);
+        const lineHeight = Math.max(18, width * 0.027);
+        let y = height - boxHeight + lineHeight + 6;
 
         // Line 1: Student name
         if (data.nama_siswa) {
@@ -209,6 +473,24 @@ class AbsensiCamera {
 
         // Line 3: Date & Time
         context.fillText(`Tanggal: ${dateStr} | Jam: ${timeStr}`, 15, y);
+        y += lineHeight;
+
+        // Line 4: GPS Coordinates (if locked)
+        if (hasCoords) {
+            const lat = Number(
+                this.currentPosition?.latitude ?? this.latInput?.value ?? 0,
+            ).toFixed(6);
+            const lng = Number(
+                this.currentPosition?.longitude ?? this.lngInput?.value ?? 0,
+            ).toFixed(6);
+            const accRaw =
+                this.currentPosition?.accuracy ?? this.accuracyInput?.value;
+            const accText =
+                accRaw !== null && accRaw !== undefined && accRaw !== ""
+                    ? ` (±${Math.round(Number(accRaw))}m)`
+                    : "";
+            context.fillText(`GPS: ${lat}, ${lng}${accText}`, 15, y);
+        }
 
         // Type indicator (Check In/Out)
         context.fillStyle = this.mode === "checkin" ? "#4CAF50" : "#FF9800";
@@ -217,7 +499,7 @@ class AbsensiCamera {
         context.fillText(
             this.mode === "checkin" ? "CHECK IN" : "CHECK OUT",
             width - 15,
-            height - 80,
+            height - boxHeight + lineHeight + 8,
         );
     }
 
@@ -225,9 +507,32 @@ class AbsensiCamera {
         if (this.isSubmitting) return;
 
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
-            this.showStatus("Koneksi internet terputus. Periksa jaringan Anda lalu coba kirim lagi.", "error");
+            this.showStatus(
+                "Koneksi internet terputus. Periksa jaringan Anda lalu coba kirim lagi.",
+                "error",
+            );
             return;
         }
+
+        // FR-02: Prevent attendance submission when GPS coordinates are empty/null
+        if (!this.hasValidCoordinates()) {
+            this.showStatus(
+                "Lokasi GPS belum terkunci. Pastikan GPS aktif dan klik 'Coba Lagi GPS' sebelum mengirim presensi.",
+                "error",
+            );
+            this.getLocation().catch(() => {});
+            return;
+        }
+
+        const lat =
+            this.currentPosition?.latitude ??
+            Number(this.latInput?.value ?? NaN);
+        const lng =
+            this.currentPosition?.longitude ??
+            Number(this.lngInput?.value ?? NaN);
+        const acc =
+            this.currentPosition?.accuracy ??
+            (this.accuracyInput?.value ? Number(this.accuracyInput.value) : null);
 
         this.isSubmitting = true;
 
@@ -242,6 +547,9 @@ class AbsensiCamera {
         if (typeof this.onComplete === "function") {
             this.onComplete({
                 foto_base64: this.capturedImage,
+                latitude: lat,
+                longitude: lng,
+                accuracy: acc,
             });
         }
     }
@@ -250,8 +558,14 @@ class AbsensiCamera {
         this.capturedImage = null;
         if (this.photoInput) this.photoInput.value = "";
         if (this.photoPreview) this.photoPreview.style.display = "none";
-        if (this.confirmBtn) this.confirmBtn.style.display = "none";
+        if (this.confirmBtn) {
+            this.confirmBtn.style.display = "none";
+            if (this.confirmDefaultLabel) {
+                this.confirmBtn.innerHTML = this.confirmDefaultLabel;
+            }
+        }
         if (this.retakeBtn) this.retakeBtn.style.display = "none";
+        if (this.statusElement) this.statusElement.style.display = "none";
 
         // Restart camera
         this.startCamera().catch((err) => {
@@ -276,13 +590,13 @@ class AbsensiCamera {
     showStatus(message, type = "info") {
         if (this.statusElement) {
             this.statusElement.textContent = message;
-            this.statusElement.className = `mt-2 text-sm p-2 rounded ${
+            this.statusElement.className = `mt-2 text-sm p-2.5 rounded-xl font-medium ${
                 type === "error"
                     ? "bg-red-100 text-red-700"
                     : type === "warning"
-                      ? "bg-yellow-100 text-yellow-700"
+                      ? "bg-amber-100 text-amber-800"
                       : type === "success"
-                        ? "bg-green-100 text-green-700"
+                        ? "bg-emerald-100 text-emerald-700"
                         : "bg-blue-100 text-blue-700"
             }`;
             this.statusElement.style.display = "block";
@@ -291,7 +605,11 @@ class AbsensiCamera {
 
     destroy() {
         this.stopCamera();
-        if (this.videoElement) this.videoElement.srcObject = null;
+        this.isSubmitting = false;
+        if (this.videoElement) {
+            this.videoElement.srcObject = null;
+            this.videoElement.style.transform = "none";
+        }
     }
 }
 

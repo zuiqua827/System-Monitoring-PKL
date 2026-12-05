@@ -115,7 +115,7 @@
                             </div>
 
                             <div id="camera-workspace" class="mt-6" style="display: none;">
-                            <div class="grid grid-cols-1 gap-6 lg:grid-cols-1 sm:grid-cols-2">
+                            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                                 {{-- Left: Camera Preview --}}
                                 <div>
                                     <div class="relative overflow-hidden rounded-2xl bg-slate-900" style="min-height: 300px;">
@@ -139,22 +139,21 @@
                                     <div id="https-warning" class="mt-2 hidden rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">
                                         Kamera dan GPS memerlukan koneksi HTTPS yang aman. Pastikan aplikasi diakses melalui <strong>https://</strong>.
                                     </div>
-                                    <div class="mt-2 flex flex-wrap gap-2">
-                                        <button type="button" id="btn-retry-gps" class="hidden min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50">
-                                            Coba Lagi GPS
-                                        </button>
-                                    </div>
 
                                     <div class="mt-3 flex flex-wrap items-center gap-2">
                                         <button type="button" id="btn-capture" class="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700" style="display: none;">
                                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
                                             Ambil Foto
                                         </button>
+                                        <button type="button" id="btn-switch-camera" class="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50" style="display: none;">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                            Ganti Kamera
+                                        </button>
                                         <button type="button" id="btn-retake" class="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-600" style="display: none;">
                                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 1 1 9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 16v-4h4"/></svg>
                                             Ulang
                                         </button>
-                                        <button type="button" id="btn-confirm" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700" style="display: none;">
+                                        <button type="button" id="btn-confirm" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50" style="display: none;">
                                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
                                             Konfirmasi & {{ $todayAbsensi === null ? 'Check In' : 'Check Out' }}
                                         </button>
@@ -162,18 +161,71 @@
                                     </div>
                                 </div>
 
-                                {{-- Right: Fallback File Upload when Camera unavailable --}}
-                                <div id="camera-fallback-container" style="display: none;">
-                                    <div class="space-y-3 rounded-2xl bg-slate-50 p-5">
-                                        <div id="file-upload-fallback" style="display: none;">
-                                            <p class="mb-2 text-xs font-medium text-red-500">Kamera tidak tersedia. Upload foto manual:</p>
-                                            <form method="POST" action="{{ $todayAbsensi === null ? route('siswa.absensi.check-in') : route('siswa.absensi.check-out') }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
-                                                @csrf
-                                                <input type="file" name="{{ $todayAbsensi === null ? 'foto_masuk' : 'foto_pulang' }}" accept="image/*" class="text-sm text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" />
-                                                <button type="submit" class="inline-flex items-center rounded-lg bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-700">
-                                                    {{ $todayAbsensi === null ? 'Check In' : 'Check Out' }}
-                                                </button>
-                                            </form>
+                                {{-- Right: GPS Location Status & Fallback Upload --}}
+                                <div class="space-y-4">
+                                    <div class="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <h4 class="text-sm font-bold text-slate-800">Status Lokasi GPS</h4>
+                                            <button type="button" id="btn-retry-gps" class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                                                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182"/></svg>
+                                                Coba Lagi GPS
+                                            </button>
+                                        </div>
+
+                                        <div>
+                                            <span id="gps-status" class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                                                Mencari lokasi...
+                                            </span>
+                                        </div>
+
+                                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+                                            <div class="rounded-xl border border-slate-200 bg-white p-3">
+                                                <span class="text-slate-500">Latitude</span>
+                                                <p id="gps-lat" class="mt-1 font-mono font-semibold text-slate-800">-</p>
+                                            </div>
+                                            <div class="rounded-xl border border-slate-200 bg-white p-3">
+                                                <span class="text-slate-500">Longitude</span>
+                                                <p id="gps-lng" class="mt-1 font-mono font-semibold text-slate-800">-</p>
+                                            </div>
+                                            <div class="rounded-xl border border-slate-200 bg-white p-3">
+                                                <span class="text-slate-500">Akurasi</span>
+                                                <p id="gps-accuracy" class="mt-1 font-mono font-semibold text-slate-800">-</p>
+                                            </div>
+                                        </div>
+
+                                        <div class="border-t border-slate-200 pt-3 text-xs text-slate-600">
+                                            @php
+                                                $hasDudiCoords = $penempatanAktif->dudi
+                                                    && $penempatanAktif->dudi->latitude !== null
+                                                    && $penempatanAktif->dudi->longitude !== null
+                                                    && ((float) $penempatanAktif->dudi->latitude !== 0.0 || (float) $penempatanAktif->dudi->longitude !== 0.0);
+                                                $maxRadiusDisplay = config('pkl.absensi.max_radius_meters', 100);
+                                            @endphp
+                                            @if($hasDudiCoords)
+                                                <p class="font-semibold text-slate-700">Titik DUDI: {{ number_format((float) $penempatanAktif->dudi->latitude, 5) }}, {{ number_format((float) $penempatanAktif->dudi->longitude, 5) }}</p>
+                                                <p class="mt-0.5 text-slate-500">Batas radius geofencing: <strong>{{ $maxRadiusDisplay }} meter</strong></p>
+                                            @else
+                                                <p class="text-slate-500">Koordinat lokasi DUDI belum diatur. Presensi tetap mencatat koordinat GPS perangkat Anda.</p>
+                                            @endif
+                                        </div>
+                                    </div>
+
+                                    {{-- Fallback File Upload when Camera unavailable --}}
+                                    <div id="camera-fallback-container" style="display: none;">
+                                        <div class="space-y-3 rounded-2xl bg-slate-50 p-5 border border-slate-200">
+                                            <div id="file-upload-fallback" style="display: none;">
+                                                <p class="mb-2 text-xs font-medium text-red-500">Kamera tidak tersedia. Upload foto manual:</p>
+                                                <form id="fallback-upload-form" method="POST" action="{{ $todayAbsensi === null ? route('siswa.absensi.check-in') : route('siswa.absensi.check-out') }}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">
+                                                    @csrf
+                                                    <input type="hidden" name="latitude" id="fallback_latitude" value="">
+                                                    <input type="hidden" name="longitude" id="fallback_longitude" value="">
+                                                    <input type="hidden" name="accuracy" id="fallback_accuracy" value="">
+                                                    <input type="file" name="{{ $todayAbsensi === null ? 'foto_masuk' : 'foto_pulang' }}" accept="image/*" class="text-sm text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" />
+                                                    <button type="submit" class="inline-flex items-center rounded-lg bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-700">
+                                                        {{ $todayAbsensi === null ? 'Check In' : 'Check Out' }}
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -183,6 +235,11 @@
                             <form id="camera-form" method="POST" action="{{ $todayAbsensi === null ? route('siswa.absensi.check-in') : route('siswa.absensi.check-out') }}" enctype="multipart/form-data" class="hidden">
                                 @csrf
                                 <input type="hidden" name="foto_base64" id="foto_base64" value="">
+                                <input type="hidden" name="latitude" id="latitude" value="">
+                                <input type="hidden" name="longitude" id="longitude" value="">
+                                <input type="hidden" name="accuracy" id="accuracy" value="">
+                                <input type="hidden" name="lokasi_masuk" id="lokasi_masuk" value="">
+                                <input type="hidden" name="lokasi_pulang" id="lokasi_pulang" value="">
                             </form>
                             </div>
                         </div>
@@ -314,6 +371,7 @@
                             <th class="px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Jam Masuk</th>
                             <th class="px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Jam Pulang</th>
                             <th class="px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Status</th>
+                            <th class="px-4 py-3.5 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Lokasi</th>
                             <th class="px-4 py-3.5 text-center text-xs font-bold uppercase tracking-wide text-slate-500">Aksi</th>
                         </tr>
                     </thead>
@@ -349,13 +407,22 @@
                                         <span class="text-slate-400">{{ $absensi->status }}</span>
                                     @endif
                                 </td>
+                                <td class="px-4 py-3.5 text-xs text-slate-500">
+                                    @if($absensi->latitude_masuk !== null && $absensi->longitude_masuk !== null)
+                                        <span title="Lat: {{ $absensi->latitude_masuk }}, Lng: {{ $absensi->longitude_masuk }}">
+                                            {{ number_format((float) $absensi->latitude_masuk, 5) }}, {{ number_format((float) $absensi->longitude_masuk, 5) }}
+                                        </span>
+                                    @else
+                                        <span class="text-slate-400">-</span>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-3.5 text-center">
                                     <a href="{{ route('siswa.absensi.show', $absensi->id) }}" class="inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100">Detail</a>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6">
+                                <td colspan="7">
                                     <div class="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
                                         <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
                                             <svg class="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -398,8 +465,16 @@
                 videoId: 'camera-preview',
                 canvasId: 'camera-canvas',
                 photoInputId: 'foto_base64',
+                latInputId: 'latitude',
+                lngInputId: 'longitude',
+                accuracyInputId: 'accuracy',
                 statusId: 'camera-status',
+                gpsStatusId: 'gps-status',
+                gpsLatId: 'gps-lat',
+                gpsLngId: 'gps-lng',
+                gpsAccuracyId: 'gps-accuracy',
                 captureBtnId: 'btn-capture',
+                switchCameraBtnId: 'btn-switch-camera',
                 retakeBtnId: 'btn-retake',
                 confirmBtnId: 'btn-confirm',
                 photoPreviewId: 'photo-preview',
@@ -407,8 +482,30 @@
                 fileUploadContainerId: 'camera-fallback-container',
                 mode: mode,
                 watermarkData: @json($watermarkData ?? []),
+                onLocationUpdate: function(coords) {
+                    const fbLat = document.getElementById('fallback_latitude');
+                    const fbLng = document.getElementById('fallback_longitude');
+                    const fbAcc = document.getElementById('fallback_accuracy');
+                    if (fbLat) fbLat.value = coords.latitude ?? '';
+                    if (fbLng) fbLng.value = coords.longitude ?? '';
+                    if (fbAcc) fbAcc.value = coords.accuracy ?? '';
+                },
                 onComplete: function(data) {
+                    if (data.latitude === null || data.latitude === undefined || data.latitude === '' ||
+                        data.longitude === null || data.longitude === undefined || data.longitude === '') {
+                        return;
+                    }
                     document.getElementById('foto_base64').value = data.foto_base64;
+                    document.getElementById('latitude').value = data.latitude;
+                    document.getElementById('longitude').value = data.longitude;
+                    document.getElementById('accuracy').value = data.accuracy ?? '';
+
+                    const lokasiField = mode === 'checkin' ? 'lokasi_masuk' : 'lokasi_pulang';
+                    const lokasiEl = document.getElementById(lokasiField);
+                    if (lokasiEl) {
+                        lokasiEl.value = `${data.latitude}, ${data.longitude}`;
+                    }
+
                     document.getElementById('camera-form').submit();
                 }
             });
@@ -420,8 +517,6 @@
 
             const retryGpsBtn = document.getElementById('btn-retry-gps');
             if (retryGpsBtn) {
-                retryGpsBtn.classList.remove('hidden');
-                retryGpsBtn.classList.add('inline-flex');
                 retryGpsBtn.onclick = function() {
                     if (camera && typeof camera.getLocation === 'function') {
                         camera.getLocation().catch(function() {});
@@ -429,6 +524,21 @@
                 };
             }
         };
+
+        const fallbackForm = document.getElementById('fallback-upload-form');
+        if (fallbackForm) {
+            fallbackForm.addEventListener('submit', function(e) {
+                const fbLat = document.getElementById('fallback_latitude');
+                const fbLng = document.getElementById('fallback_longitude');
+                if (!fbLat || !fbLng || fbLat.value.trim() === '' || fbLng.value.trim() === '') {
+                    e.preventDefault();
+                    if (camera) {
+                        camera.showStatus('Lokasi GPS belum terkunci. Pastikan GPS aktif lalu klik Coba Lagi GPS sebelum mengirim presensi.', 'error');
+                        camera.getLocation().catch(function() {});
+                    }
+                }
+            });
+        }
 
         const netWarn = document.getElementById('network-warning');
         window.addEventListener('offline', function() {
@@ -441,39 +551,23 @@
             if (netWarn) netWarn.classList.add('hidden');
         });
 
-        const gpsStatus = document.getElementById('gps-status');
-        const gpsLat = document.getElementById('gps-lat');
-        const gpsLng = document.getElementById('gps-lng');
-        const gpsAccuracy = document.getElementById('gps-accuracy');
-
-        setInterval(function() {
-            if (!camera) return;
-
-            const lat = document.getElementById('latitude').value;
-            const lng = document.getElementById('longitude').value;
-            const acc = document.getElementById('accuracy').value;
-
-            if (lat) {
-                gpsLat.textContent = parseFloat(lat).toFixed(6);
-                gpsLng.textContent = parseFloat(lng).toFixed(6);
-                gpsAccuracy.textContent = acc ? parseFloat(acc).toFixed(0) + 'm' : '-';
-                gpsStatus.textContent = '✅ Lokasi terdeteksi';
-                gpsStatus.className = 'font-medium text-emerald-600';
-            }
-        }, 2000);
-
         function closeCamera() {
             if (camera) {
                 camera.destroy();
                 camera = null;
             }
 
-            document.getElementById('foto_base64').value = '';
+            ['foto_base64', 'latitude', 'longitude', 'accuracy', 'lokasi_masuk', 'lokasi_pulang', 'fallback_latitude', 'fallback_longitude', 'fallback_accuracy'].forEach(function(id) {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
 
             document.getElementById('photo-preview').style.display = 'none';
             document.getElementById('camera-preview').style.display = 'none';
             document.getElementById('camera-canvas').style.display = 'none';
             document.getElementById('btn-capture').style.display = 'none';
+            const switchBtn = document.getElementById('btn-switch-camera');
+            if (switchBtn) switchBtn.style.display = 'none';
             document.getElementById('btn-retake').style.display = 'none';
             document.getElementById('btn-confirm').style.display = 'none';
             document.getElementById('file-upload-fallback').style.display = 'none';

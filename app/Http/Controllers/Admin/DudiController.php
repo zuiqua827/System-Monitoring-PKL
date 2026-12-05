@@ -61,11 +61,17 @@ class DudiController extends Controller
     {
         $this->authorize('create', Dudi::class);
 
-        $this->dudiService->store($request->validated());
+        $dudi = $this->dudiService->store($request->validated());
+        $generatedPassword = session()->pull('generated_dudi_password');
+
+        $message = 'DUDI berhasil ditambahkan dan akun login telah aktif (status sinkronisasi SiPintu: Pending).';
+        if (is_string($generatedPassword) && $generatedPassword !== '') {
+            $message .= " Password sementara akun {$dudi->user?->email}: {$generatedPassword}";
+        }
 
         return redirect()
             ->route('admin.dudi.index')
-            ->with('success', 'DUDI berhasil ditambahkan.');
+            ->with('success', $message);
     }
 
     /**
@@ -161,5 +167,51 @@ class DudiController extends Controller
         return redirect()
             ->route('admin.dudi.index')
             ->with('success', 'DUDI berhasil dihapus permanen.');
+    }
+
+    /**
+     * Synchronize a single DUDI record to SiPintu.
+     */
+    public function syncSipintu(Dudi $dudi): RedirectResponse
+    {
+        $this->authorize('update', $dudi);
+
+        $result = $this->dudiService->syncToSipintu($dudi);
+
+        if ($result['success']) {
+            return redirect()
+                ->back()
+                ->with('success', $result['message']);
+        }
+
+        return redirect()
+            ->back()
+            ->with('error', 'Sinkronisasi ke SiPintu gagal: ' . $result['message']);
+    }
+
+    /**
+     * Synchronize all DUDI records in 'pending' or 'failed' state to SiPintu.
+     */
+    public function syncPending(): RedirectResponse
+    {
+        $this->authorize('viewAny', Dudi::class);
+
+        $stats = $this->dudiService->syncPendingDudisToSipintu();
+
+        if ($stats['total'] === 0) {
+            return redirect()
+                ->route('admin.dudi.index')
+                ->with('info', 'Tidak ada data DUDI berstatus Pending/Failed yang perlu disinkronkan.');
+        }
+
+        if ($stats['failed'] === 0) {
+            return redirect()
+                ->route('admin.dudi.index')
+                ->with('success', "Sinkronisasi massal selesai: {$stats['synced']} dari {$stats['total']} DUDI berhasil disinkronkan ke SiPintu.");
+        }
+
+        return redirect()
+            ->route('admin.dudi.index')
+            ->with('error', "Sinkronisasi selesai sebagian: {$stats['synced']} berhasil, {$stats['failed']} gagal dari {$stats['total']} DUDI. Silakan cek detail error pada baris yang gagal.");
     }
 }

@@ -55,6 +55,10 @@ class Dudi extends Model
 
     protected $table = 'dudi';
 
+    public const SYNC_PENDING = 'pending';
+    public const SYNC_SYNCED = 'synced';
+    public const SYNC_FAILED = 'failed';
+
     /**
      * Default operational days (Mon-Fri) used when hari_operasional is null.
      */
@@ -81,6 +85,7 @@ class Dudi extends Model
     protected $fillable = [
         'user_id',
         'sipintu_id',
+        'sync_status',
         'sipintu_user_id',
         'sipintu_email',
         'nama_perusahaan',
@@ -100,6 +105,8 @@ class Dudi extends Model
         'is_shift',
         'sso_enabled',
         'sipintu_synced_at',
+        'last_synced_at',
+        'sync_error',
         'jam_masuk',
         'jam_pulang',
         'toleransi_keterlambatan',
@@ -126,6 +133,7 @@ class Dudi extends Model
             'is_shift' => 'boolean',
             'sso_enabled' => 'boolean',
             'sipintu_synced_at' => 'datetime',
+            'last_synced_at' => 'datetime',
             'jam_masuk' => 'datetime:H:i:s',
             'jam_pulang' => 'datetime:H:i:s',
             'toleransi_keterlambatan' => 'integer',

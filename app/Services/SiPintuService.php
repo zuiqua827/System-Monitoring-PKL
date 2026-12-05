@@ -903,8 +903,10 @@ class SiPintuService extends Service implements SiPintuServiceInterface
                     }
                 }
 
+                $now = Carbon::now();
                 Dudi::create([
                     'sipintu_id' => $sipintuId,
+                    'sync_status' => Dudi::SYNC_SYNCED,
                     'sipintu_user_id' => $sipintuUserId,
                     'sipintu_email' => $email,
                     'user_id' => $userId,
@@ -916,7 +918,9 @@ class SiPintuService extends Service implements SiPintuServiceInterface
                     'alamat' => $remote['alamat'] ?? null,
                     'status_aktif' => $statusAktif,
                     'sso_enabled' => false,
-                    'sipintu_synced_at' => Carbon::now(),
+                    'sipintu_synced_at' => $now,
+                    'last_synced_at' => $now,
+                    'sync_error' => null,
                 ]);
 
                 return 'created';
@@ -1004,7 +1008,13 @@ class SiPintuService extends Service implements SiPintuServiceInterface
             }
 
             if ($this->dudiUnchanged($existing, $remote)) {
-                $existing->update(['sipintu_synced_at' => Carbon::now()]);
+                $now = Carbon::now();
+                $existing->update([
+                    'sync_status' => Dudi::SYNC_SYNCED,
+                    'sipintu_synced_at' => $now,
+                    'last_synced_at' => $now,
+                    'sync_error' => null,
+                ]);
 
                 return 'unchanged';
             }
@@ -1012,13 +1022,17 @@ class SiPintuService extends Service implements SiPintuServiceInterface
             // Update ONLY allowed identity & SiPintu link fields — NEVER overwrite geofence coordinates,
             // radius, working hours (jam_masuk/jam_pulang/toleransi_keterlambatan/hari_operasional),
             // sso_enabled, password, or PKL placements.
+            $now = Carbon::now();
             $updateData = [
                 'nama_perusahaan' => $remote['nama_perusahaan'],
                 'penanggung_jawab' => $remote['penanggung_jawab'] ?? $remote['pimpinan'] ?? $existing->penanggung_jawab,
                 'no_telepon' => $remote['no_telepon'] ?? $remote['telepon'] ?? $existing->no_telepon,
                 'bidang_usaha' => $remote['bidang_usaha'] ?? $existing->bidang_usaha,
                 'alamat' => $remote['alamat'] ?? $existing->alamat,
-                'sipintu_synced_at' => Carbon::now(),
+                'sync_status' => Dudi::SYNC_SYNCED,
+                'sipintu_synced_at' => $now,
+                'last_synced_at' => $now,
+                'sync_error' => null,
             ];
 
             if ($existing->sipintu_id === null) {

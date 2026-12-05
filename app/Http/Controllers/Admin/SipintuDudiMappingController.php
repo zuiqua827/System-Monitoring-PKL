@@ -143,6 +143,12 @@ class SipintuDudiMappingController extends Controller
 
         // Reset sso_enabled to false on mapping changes per security rule 4
         $dudi->sso_enabled = false;
+        $dudi->sync_status = Dudi::SYNC_SYNCED;
+        $dudi->last_synced_at = now();
+        $dudi->sync_error = null;
+        $dudi->sync_status = ($dudi->sipintu_id !== null || $dudi->sipintu_user_id !== null)
+            ? Dudi::SYNC_SYNCED
+            : Dudi::SYNC_PENDING;
         $dudi->save();
 
         $this->recordAudit(
@@ -189,6 +195,9 @@ class SipintuDudiMappingController extends Controller
             $msg = "Pemetaan akun SSO SIPINTU untuk DUDI \"{$dudi->nama_perusahaan}\" berhasil dibatalkan. Akses SSO dinonaktifkan. Data DUDI dan penempatan PKL tetap utuh dan aman.";
         }
 
+        $dudi->sync_status = ($dudi->sipintu_id !== null || $dudi->sipintu_user_id !== null)
+            ? Dudi::SYNC_SYNCED
+            : Dudi::SYNC_PENDING;
         $dudi->save();
 
         $this->recordAudit(
@@ -217,7 +226,10 @@ class SipintuDudiMappingController extends Controller
         if ($dudi->sso_enabled) {
             // Menonaktifkan SSO
             $dudi->sso_enabled = false;
-            $dudi->save();
+            $dudi->sync_status = ($dudi->sipintu_id !== null || $dudi->sipintu_user_id !== null)
+            ? Dudi::SYNC_SYNCED
+            : Dudi::SYNC_PENDING;
+        $dudi->save();
 
             $this->recordAudit(
                 action: 'sipintu_dudi_mapping.sso_deactivated',
@@ -252,6 +264,9 @@ class SipintuDudiMappingController extends Controller
         }
 
         $dudi->sso_enabled = true;
+        $dudi->sync_status = ($dudi->sipintu_id !== null || $dudi->sipintu_user_id !== null)
+            ? Dudi::SYNC_SYNCED
+            : Dudi::SYNC_PENDING;
         $dudi->save();
 
         $this->recordAudit(

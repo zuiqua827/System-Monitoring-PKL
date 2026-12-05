@@ -1230,6 +1230,127 @@ class SiPintuRepository implements SiPintuRepositoryInterface
     /**
      * {@inheritDoc}
      */
+    public function upsertDudi(array $payload): array
+    {
+        try {
+            $config = $this->resolveGatewayConfig();
+        } catch (\Throwable $e) {
+            throw new SiPintuApiException('Konfigurasi API SiPintu belum lengkap: ' . $e->getMessage(), 0, $e);
+        }
+
+        $url = $config['base_url'] . self::ENDPOINT_DUDI;
+
+        try {
+            $response = $this->httpClient()->post($url, $payload);
+        } catch (ConnectionException $e) {
+            throw new SiPintuApiException(
+                'Gagal menghubungi server SiPintu (timeout/koneksi terputus): ' . $this->sanitizeMessage($e->getMessage()),
+                0,
+                $e,
+            );
+        } catch (\Throwable $e) {
+            throw new SiPintuApiException(
+                'Kesalahan saat mengirim data DUDI ke SiPintu: ' . $this->sanitizeMessage($e->getMessage()),
+                0,
+                $e,
+            );
+        }
+
+        if ($response->successful()) {
+            $json = $response->json();
+            $record = is_array($json) ? ($json['data'] ?? $json) : null;
+            if (is_array($record) && isset($record['id']) && (string) $record['id'] !== '') {
+                return [
+                    'sipintu_id' => (string) $record['id'],
+                    'sipintu_user_id' => isset($record['user_id']) && (string) $record['user_id'] !== ''
+                        ? (string) $record['user_id']
+                        : null,
+                    'email' => isset($record['email']) && is_string($record['email']) && trim($record['email']) !== ''
+                        ? strtolower(trim($record['email']))
+                        : null,
+                ];
+            }
+        }
+
+        // If SiPintu returns 405 (read-only catalog) or 409 (already exists), reconcile via unique key lookup
+        if (in_array($response->status(), [405, 409], true) || ($response->successful() && empty($record['id'] ?? null))) {
+            $namaSearch = isset($payload['nama_perusahaan']) ? (string) $payload['nama_perusahaan'] : null;
+            $remoteList = $this->fetchDudi($namaSearch);
+            $matched = $this->findUniqueRemoteDudiMatch($remoteList, $payload);
+
+            if ($matched !== null) {
+                return $matched;
+            }
+
+            if ($response->status() === 405) {
+                throw new SiPintuApiException(
+                    'DUDI belum ditemukan di katalog SiPintu dan endpoint tulis SiPintu belum mengizinkan pembuatan otomatis (HTTP 405).',
+                    405,
+                );
+            }
+        }
+
+        $status = $response->status();
+        $apiMsg = is_array($response->json()) ? ($response->json('message') ?? null) : null;
+        $detail = is_string($apiMsg) && trim($apiMsg) !== '' ? trim($apiMsg) : "HTTP {$status}";
+
+        throw new SiPintuApiException("Sinkronisasi DUDI ke SiPintu gagal ({$detail}).", $status);
+    }
+
+    /**
+     * Match a local DUDI payload against remote SiPintu DUDI records by unique keys
+     * (sipintu_id -> email -> normalized company name) to prevent duplicate entries.
+     *
+     * @param  array<int, mixed>  $remoteList
+     * @param  array<string, mixed>  $payload
+     * @return array{sipintu_id: string, sipintu_user_id: string|null, email: string|null}|null
+     */
+    private function findUniqueRemoteDudiMatch(array $remoteList, array $payload): ?array
+    {
+        $targetSipintuId = isset($payload['sipintu_id']) && (string) $payload['sipintu_id'] !== ''
+            ? (string) $payload['sipintu_id']
+            : null;
+        $targetEmail = isset($payload['email']) && trim((string) $payload['email']) !== ''
+            ? strtolower(trim((string) $payload['email']))
+            : null;
+        $targetName = isset($payload['nama_perusahaan'])
+            ? strtolower(trim((string) $payload['nama_perusahaan']))
+            : '';
+
+        foreach ($remoteList as $item) {
+            if (! is_array($item) || ! isset($item['id']) || (string) $item['id'] === '') {
+                continue;
+            }
+
+            $remoteId = (string) $item['id'];
+            $remoteEmail = isset($item['email']) && is_string($item['email'])
+                ? strtolower(trim($item['email']))
+                : '';
+            $remoteName = isset($item['nama_perusahaan']) && is_string($item['nama_perusahaan'])
+                ? strtolower(trim($item['nama_perusahaan']))
+                : '';
+
+            $matched = ($targetSipintuId !== null && $remoteId === $targetSipintuId)
+                || ($targetEmail !== null && $remoteEmail !== '' && $remoteEmail === $targetEmail)
+                || ($targetName !== '' && $remoteName !== '' && $remoteName === $targetName);
+
+            if ($matched) {
+                return [
+                    'sipintu_id' => $remoteId,
+                    'sipintu_user_id' => isset($item['user_id']) && (string) $item['user_id'] !== ''
+                        ? (string) $item['user_id']
+                        : null,
+                    'email' => $remoteEmail !== '' ? $remoteEmail : null,
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function verifyCredentials(string $identity, string $password): array
     {
         $baseUrl = rtrim((string) config('services.sipintu.api_url', ''), '/');

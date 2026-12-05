@@ -145,6 +145,40 @@
                             {{ $dudi->is_shift ? 'Menggunakan Shift (' . $dudi->shifts()->count() . ' shift)' : 'Reguler (Non-Shift)' }}
                         </p>
                     </div>
+                    <div class="bg-white p-5 sm:col-span-2">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Sinkronisasi SiPintu</p>
+                                @php $detailSyncStatus = $dudi->sync_status ?? ($dudi->sipintu_id ? 'synced' : 'pending'); @endphp
+                                <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+                                    @if($detailSyncStatus === 'synced')
+                                        <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">Synced</span>
+                                    @elseif($detailSyncStatus === 'failed')
+                                        <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-bold text-red-800">Failed</span>
+                                    @else
+                                        <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">Pending</span>
+                                    @endif
+                                    <span class="text-slate-600">ID SiPintu: <strong>{{ $dudi->sipintu_id ?? '-' }}</strong></span>
+                                    @if($dudi->last_synced_at)
+                                        <span class="text-xs text-slate-400">· Terakhir sync: {{ $dudi->last_synced_at->format('d/m/Y H:i') }}</span>
+                                    @endif
+                                </div>
+                                @if($dudi->sync_error)
+                                    <p class="mt-1.5 text-xs font-medium text-red-600">Error terakhir: {{ $dudi->sync_error }}</p>
+                                @endif
+                            </div>
+                            @unless($dudi->trashed())
+                                @can('update', $dudi)
+                                    <form method="POST" action="{{ route('admin.dudi.sync-sipintu', $dudi->id) }}">
+                                        @csrf
+                                        <button type="submit" class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700">
+                                            {{ $detailSyncStatus === 'failed' ? 'Coba Ulang Sync SiPintu' : 'Sinkronkan ke SiPintu' }}
+                                        </button>
+                                    </form>
+                                @endcan
+                            @endunless
+                        </div>
+                    </div>
                 </div>
             </div>
 

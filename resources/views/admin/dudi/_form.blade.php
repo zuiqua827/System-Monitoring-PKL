@@ -34,6 +34,20 @@
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
+
+                @if(!isset($dudi) || !$dudi)
+                <div>
+                    <label for="password" class="block text-sm font-semibold text-slate-700">
+                        Password Awal Login (Opsional)
+                    </label>
+                    <input type="password" id="password" name="password" minlength="6" placeholder="Kosongkan untuk generate password acak otomatis"
+                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm placeholder-slate-400 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    <p class="mt-1 text-xs text-slate-500">Akun login DUDI langsung aktif sehingga siswa dapat segera ditempatkan dan presensi, sambil ditandai <strong>Pending</strong> untuk sinkronisasi ke SiPintu.</p>
+                    @error('password')
+                        <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                @endif
             </div>
         </div>
 

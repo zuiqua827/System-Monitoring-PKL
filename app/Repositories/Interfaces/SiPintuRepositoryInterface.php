@@ -78,6 +78,16 @@ interface SiPintuRepositoryInterface
     public function checkEndpointsStatus(array $endpoints): array;
 
     /**
+     * Upsert or reconcile a local DUDI record with the SiPintu Gateway without creating duplicates.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{sipintu_id: string, sipintu_user_id: string|null, email: string|null}
+     *
+     * @throws SiPintuApiException
+     */
+    public function upsertDudi(array $payload): array;
+
+    /**
      * Direct credential verification against SiPintu Gateway.
      *
      * @return array{success: bool, status: int|null, data?: mixed, message?: string}

@@ -110,6 +110,8 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::delete('kelas/{kela}/force-delete', [KelasController::class, 'forceDelete'])->name('kelas.force-delete')->withTrashed();
 
     // Master DUDI
+    Route::post('dudi/sync-pending', [DudiController::class, 'syncPending'])->name('dudi.sync-pending');
+    Route::post('dudi/{dudi}/sync-sipintu', [DudiController::class, 'syncSipintu'])->name('dudi.sync-sipintu');
     Route::resource('dudi', DudiController::class);
     Route::post('dudi/{dudi}/restore', [DudiController::class, 'restore'])->name('dudi.restore')->withTrashed();
     Route::delete('dudi/{dudi}/force-delete', [DudiController::class, 'forceDelete'])->name('dudi.force-delete')->withTrashed();

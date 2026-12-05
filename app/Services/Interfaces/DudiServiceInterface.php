@@ -60,4 +60,18 @@ interface DudiServiceInterface
      * Permanently delete a DUDI and its associated User.
      */
     public function forceDelete(Dudi $dudi): bool;
+
+    /**
+     * Synchronize a single local DUDI record to SiPintu via upsert/unique matching.
+     *
+     * @return array{success: bool, status: string, sipintu_id: string|null, message: string}
+     */
+    public function syncToSipintu(Dudi $dudi): array;
+
+    /**
+     * Synchronize all DUDI records currently in 'pending' or 'failed' sync_status to SiPintu.
+     *
+     * @return array{total: int, synced: int, failed: int, errors: list<array{dudi_id: int, nama: string, error: string}>}
+     */
+    public function syncPendingDudisToSipintu(): array;
 }

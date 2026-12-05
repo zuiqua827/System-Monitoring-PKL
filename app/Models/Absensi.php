@@ -62,6 +62,7 @@ class Absensi extends Model
      */
     protected $fillable = [
         'penempatan_pkl_id',
+        'shift_id',
         'tanggal',
         'status',
         'mode_kerja',
@@ -110,6 +111,7 @@ class Absensi extends Model
     {
         return [
             'penempatan_pkl_id' => 'integer',
+            'shift_id' => 'integer',
             'tanggal' => 'date',
             'jam_masuk' => 'datetime:H:i:s',
             'jam_keluar' => 'datetime:H:i:s',
@@ -177,6 +179,12 @@ class Absensi extends Model
     public function getCheckOutStatus(?\App\Models\Dudi $dudi = null): string
     {
         return $this->getPresensiStatusDetails($dudi)['check_out']['status'];
+    }
+
+    /** @return BelongsTo<DudiShift, $this> */
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(DudiShift::class, 'shift_id');
     }
 
     /** @return BelongsTo<User, $this> */

@@ -87,5 +87,103 @@
             </div>
         </form>
     </div>
+
+    {{-- Sistem Jadwal Shift (SRS FR-05) --}}
+    <div class="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="flex flex-col gap-4 border-b border-slate-200 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">Sistem Jadwal Shift</h2>
+                <p class="mt-1 text-sm text-slate-500">Aktifkan jika perusahaan menerapkan pembagian shift kerja (mis. Shift Pagi, Siang, Malam / Overnight).</p>
+            </div>
+            <form action="{{ route('dudi.shifts.toggle') }}" method="POST" class="shrink-0">
+                @csrf
+                @method('PUT')
+                <input type="hidden" name="is_shift" value="{{ $dudi->is_shift ? '0' : '1' }}">
+                <button type="submit" class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold shadow-sm transition {{ $dudi->is_shift ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+                    <span class="h-2.5 w-2.5 rounded-full {{ $dudi->is_shift ? 'bg-emerald-600' : 'bg-slate-400' }}"></span>
+                    {{ $dudi->is_shift ? 'Sistem Shift: Aktif (Klik untuk Nonaktifkan)' : 'Sistem Shift: Nonaktif (Klik untuk Aktifkan)' }}
+                </button>
+            </form>
+        </div>
+
+        <div class="p-6 space-y-6">
+            {{-- Form Tambah Shift --}}
+            <form action="{{ route('dudi.shifts.store') }}" method="POST" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                @csrf
+                <h3 class="text-sm font-bold text-slate-800">Tambah Jadwal Shift Baru</h3>
+                <div class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                    <div class="lg:col-span-2">
+                        <label for="nama_shift" class="block text-xs font-semibold text-slate-600">Nama Shift</label>
+                        <input type="text" name="nama_shift" id="nama_shift" required placeholder="Contoh: Shift Pagi / Shift Malam" class="mt-1 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="shift_jam_masuk" class="block text-xs font-semibold text-slate-600">Jam Masuk</label>
+                        <input type="time" name="jam_masuk" id="shift_jam_masuk" required value="08:00" class="mt-1 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="shift_jam_pulang" class="block text-xs font-semibold text-slate-600">Jam Pulang</label>
+                        <input type="time" name="jam_pulang" id="shift_jam_pulang" required value="16:00" class="mt-1 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                    <div>
+                        <label for="toleransi_menit" class="block text-xs font-semibold text-slate-600">Toleransi (Menit)</label>
+                        <input type="number" name="toleransi_menit" id="toleransi_menit" min="0" max="180" value="15" class="mt-1 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                    </div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" name="is_overnight" value="1" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+                        Shift melewati tengah malam (Overnight, mis. 22:00 – 06:00)
+                    </label>
+                    <button type="submit" class="inline-flex items-center rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700">
+                        + Tambah Shift
+                    </button>
+                </div>
+            </form>
+
+            {{-- Daftar Shift --}}
+            @if($shifts->isEmpty())
+                <p class="text-sm text-slate-500 italic">Belum ada jadwal shift terdaftar. DUDI menggunakan jam operasional reguler di atas.</p>
+            @else
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full divide-y divide-slate-200 text-sm">
+                        <thead class="bg-slate-50">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-bold uppercase text-slate-500">Nama Shift</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold uppercase text-slate-500">Jam Masuk</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold uppercase text-slate-500">Jam Pulang</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold uppercase text-slate-500">Toleransi</th>
+                                <th class="px-4 py-3 text-left text-xs font-bold uppercase text-slate-500">Sifat</th>
+                                <th class="px-4 py-3 text-right text-xs font-bold uppercase text-slate-500">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+                            @foreach($shifts as $shift)
+                                <tr>
+                                    <td class="px-4 py-3 font-semibold text-slate-900">{{ $shift->nama_shift }}</td>
+                                    <td class="px-4 py-3 font-mono text-slate-700">{{ substr((string) $shift->jam_masuk, 0, 5) }}</td>
+                                    <td class="px-4 py-3 font-mono text-slate-700">{{ substr((string) $shift->jam_pulang, 0, 5) }}</td>
+                                    <td class="px-4 py-3 text-slate-600">{{ $shift->toleransi_menit }} menit</td>
+                                    <td class="px-4 py-3">
+                                        @if($shift->is_overnight)
+                                            <span class="inline-flex items-center rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">Overnight</span>
+                                        @else
+                                            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Normal</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-4 py-3 text-right">
+                                        <form action="{{ route('dudi.shifts.destroy', $shift->id) }}" method="POST" class="inline">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="inline-flex items-center rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
 </div>
 @endsection

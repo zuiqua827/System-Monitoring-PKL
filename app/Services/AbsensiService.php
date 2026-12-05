@@ -229,9 +229,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         // Validate GPS radius against DUDI location
         $gpsCheck = $this->validateGpsRadius($penempatanPklId, $data);
 
-        // Get penempatan and DUDI's configured schedule.
+        // Get penempatan and DUDI's configured schedule (with optional shift).
         /** @var PenempatanPKL|null $penempatan */
-        $penempatan = PenempatanPKL::with(['dudi', 'periodePKL'])->find($penempatanPklId);
+        $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'shift'])->find($penempatanPklId);
         if ($penempatan === null || $penempatan->dudi === null) {
             throw new \RuntimeException('Jadwal masuk DUDI tidak ditemukan.');
         }
@@ -253,12 +253,23 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $modeKerja = method_exists($penempatan, 'getEffectiveModeKerja') ? $penempatan->getEffectiveModeKerja() : null;
 
         $dudi = $penempatan->dudi;
+        $activeShift = $this->resolveActiveShift($penempatan, $data);
+
+        if ($activeShift !== null) {
+            $jamMasukRef = $activeShift->getNormalizedJamMasuk();
+            $batasTerlambatRef = $activeShift->getEffectiveBatasTerlambat();
+            $batasSangatTerlambatRef = $activeShift->getEffectiveBatasSangatTerlambat();
+        } else {
+            $jamMasukRef = $dudi->jam_masuk;
+            $batasTerlambatRef = $dudi->getEffectiveBatasTerlambat();
+            $batasSangatTerlambatRef = $dudi->getEffectiveBatasSangatTerlambat();
+        }
 
         [$status, $keterangan] = $this->determineCheckInStatus(
             $waktuPresensi,
-            $dudi->jam_masuk,
-            $dudi->getEffectiveBatasTerlambat(),
-            $dudi->getEffectiveBatasSangatTerlambat(),
+            $jamMasukRef,
+            $batasTerlambatRef,
+            $batasSangatTerlambatRef,
         );
 
         $fotoPath = null;
@@ -274,6 +285,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $status,
                 $keterangan,
                 $modeKerja,
+                $activeShift,
                 $browser,
                 $userAgent,
                 $gpsCheck,
@@ -305,6 +317,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
                 return $this->absensiRepository->create([
                     'penempatan_pkl_id' => $penempatanPklId,
+                    'shift_id' => $activeShift?->id,
                     'tanggal' => $waktuPresensi->toDateString(),
                     'jam_masuk' => $waktuPresensi->format('H:i:s'),
                     'status' => $status,
@@ -966,13 +979,21 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ? ($absensi->tanggal instanceof \DateTimeInterface ? $absensi->tanggal->format('Y-m-d') : (string) $absensi->tanggal)
             : $today;
 
-        // Resolve DUDI if not explicitly passed
+        // Resolve DUDI and optional Shift schedule (backward compatible for non-shift DUDI)
         $dudi = $dudi ?? $absensi?->penempatanPKL?->dudi ?? $absensi?->penempatan?->dudi;
+        $shift = $absensi?->shift ?? ($dudi?->is_shift ? $absensi?->penempatanPKL?->shift : null);
 
-        $jamMasukDudi = $dudi?->jam_masuk ?? '08:00:00';
-        $jamPulangDudi = $dudi?->jam_pulang ?? '16:00:00';
-        $batasSangatTerlambat = $dudi?->getEffectiveBatasSangatTerlambat() ?? '09:00:00';
-        $batasTerlambat = $dudi?->getEffectiveBatasTerlambat() ?? '08:15:00';
+        if ($shift !== null) {
+            $jamMasukDudi = $shift->getNormalizedJamMasuk();
+            $jamPulangDudi = $shift->getNormalizedJamPulang();
+            $batasTerlambat = $shift->getEffectiveBatasTerlambat();
+            $batasSangatTerlambat = $shift->getEffectiveBatasSangatTerlambat();
+        } else {
+            $jamMasukDudi = $dudi?->jam_masuk ?? '08:00:00';
+            $jamPulangDudi = $dudi?->jam_pulang ?? '16:00:00';
+            $batasSangatTerlambat = $dudi?->getEffectiveBatasSangatTerlambat() ?? '09:00:00';
+            $batasTerlambat = $dudi?->getEffectiveBatasTerlambat() ?? '08:15:00';
+        }
 
         // Check In Details
         $checkInCarbon = $absensi?->jam_masuk
@@ -1020,8 +1041,16 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ? $this->parseTimeToCarbon($absensi->jam_keluar, $dateString, $timezone)
             : null;
 
+        $targetPulangDate = $dateString;
+        if ($shift !== null && $shift->is_overnight && $jamPulangDudi <= $jamMasukDudi) {
+            $targetPulangDate = Carbon::parse($dateString, $timezone)->addDay()->toDateString();
+            if ($checkOutCarbon !== null && $checkInCarbon !== null && $checkOutCarbon->lt($checkInCarbon)) {
+                $checkOutCarbon = $checkOutCarbon->copy()->addDay();
+            }
+        }
+
         $checkOutTimeFormatted = $checkOutCarbon ? $checkOutCarbon->format('H:i') : null;
-        $checkOutResult = $this->determineCheckOutStatus($checkOutCarbon, $jamPulangDudi, $dateString);
+        $checkOutResult = $this->determineCheckOutStatus($checkOutCarbon, $jamPulangDudi, $targetPulangDate);
 
         return [
             'check_in' => [
@@ -1037,6 +1066,39 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'is_valid' => $checkOutCarbon !== null,
             ],
         ];
+    }
+
+    /**
+     * Resolve active shift for a placement when DUDI enables shift scheduling.
+     * Returns null for regular (non-shift) DUDIs so existing behavior is 100% preserved.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveActiveShift(PenempatanPKL $penempatan, array $data = []): ?\App\Models\DudiShift
+    {
+        $dudi = $penempatan->dudi;
+        if ($dudi === null || ! (bool) $dudi->is_shift) {
+            return null;
+        }
+
+        if (! empty($data['shift_id'])) {
+            $requestedShift = \App\Models\DudiShift::query()
+                ->where('id', (int) $data['shift_id'])
+                ->where('dudi_id', $dudi->id)
+                ->where('is_active', true)
+                ->first();
+
+            if ($requestedShift !== null) {
+                return $requestedShift;
+            }
+        }
+
+        $assignedShift = $penempatan->shift;
+        if ($assignedShift !== null && $assignedShift->dudi_id === $dudi->id && $assignedShift->is_active) {
+            return $assignedShift;
+        }
+
+        return null;
     }
 
     /**

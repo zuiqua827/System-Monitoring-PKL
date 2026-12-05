@@ -113,6 +113,10 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::resource('dudi', DudiController::class);
     Route::post('dudi/{dudi}/restore', [DudiController::class, 'restore'])->name('dudi.restore')->withTrashed();
     Route::delete('dudi/{dudi}/force-delete', [DudiController::class, 'forceDelete'])->name('dudi.force-delete')->withTrashed();
+    Route::put('dudi/{dudi}/toggle-shift', [\App\Http\Controllers\Admin\DudiShiftController::class, 'toggleSystem'])->name('dudi.toggle-shift');
+    Route::post('dudi/{dudi}/shifts', [\App\Http\Controllers\Admin\DudiShiftController::class, 'store'])->name('dudi.shifts.store');
+    Route::put('dudi/{dudi}/shifts/{shift}', [\App\Http\Controllers\Admin\DudiShiftController::class, 'update'])->name('dudi.shifts.update');
+    Route::delete('dudi/{dudi}/shifts/{shift}', [\App\Http\Controllers\Admin\DudiShiftController::class, 'destroy'])->name('dudi.shifts.destroy');
 
     // Master Guru
     Route::resource('guru', GuruController::class);
@@ -295,6 +299,11 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     // Pengaturan Operasional DUDI
     Route::get('/pengaturan-operasional', [\App\Http\Controllers\Dudi\OperasionalController::class, 'edit'])->name('operasional.edit');
     Route::put('/pengaturan-operasional', [\App\Http\Controllers\Dudi\OperasionalController::class, 'update'])->name('operasional.update');
+    Route::put('/pengaturan-operasional/toggle-shift', [\App\Http\Controllers\Dudi\ShiftController::class, 'toggleSystem'])->name('shifts.toggle');
+    Route::post('/shifts', [\App\Http\Controllers\Dudi\ShiftController::class, 'store'])->name('shifts.store');
+    Route::put('/shifts/{shift}', [\App\Http\Controllers\Dudi\ShiftController::class, 'update'])->name('shifts.update');
+    Route::delete('/shifts/{shift}', [\App\Http\Controllers\Dudi\ShiftController::class, 'destroy'])->name('shifts.destroy');
+    Route::put('/siswa/{id}/shift', [\App\Http\Controllers\Dudi\SiswaController::class, 'updateShift'])->name('siswa.shift.update');
 
     // Pusat Laporan
     Route::get('/laporan', [\App\Http\Controllers\Dudi\Laporan\LaporanController::class, 'index'])->name('laporan.index');

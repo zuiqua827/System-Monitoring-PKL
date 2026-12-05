@@ -27,6 +27,13 @@ class StorePenempatanPKLRequest extends FormRequest
             'periode_pkl_id' => ['required', 'integer', 'exists:periode_pkl,id'],
             'guru_id' => ['required', 'integer', 'exists:guru,id'],
             'dudi_id' => ['required', 'integer', 'exists:dudi,id'],
+            'shift_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('dudi_shifts', 'id')->where(function ($q): void {
+                    $q->where('dudi_id', $this->input('dudi_id'))->whereNull('deleted_at');
+                }),
+            ],
             'siswa_id' => [
                 'required', 
                 'integer', 

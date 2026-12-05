@@ -32,6 +32,7 @@ class OperasionalController extends Controller
         $batasSangatTerlambat = $this->formatTimeForInput($dudi->batas_sangat_terlambat, '09:00');
         $jamPulang = $this->formatTimeForInput($dudi->jam_pulang, '16:00');
         $hariOperasional = $dudi->getEffectiveHariOperasional();
+        $shifts = $dudi->shifts()->get();
 
         return view('dudi.operasional.edit', compact(
             'dudi',
@@ -40,6 +41,7 @@ class OperasionalController extends Controller
             'batasSangatTerlambat',
             'jamPulang',
             'hariOperasional',
+            'shifts',
         ));
     }
 
@@ -69,11 +71,7 @@ class OperasionalController extends Controller
      */
     private function getAuthenticatedDudi(): Dudi
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        /** @var Dudi|null $dudi */
-        $dudi = $user->dudi;
+        $dudi = Auth::user()?->getEffectiveDudi();
 
         if ($dudi === null) {
             abort(403, 'Data DUDI tidak ditemukan.');

@@ -63,6 +63,7 @@ class PenempatanPKL extends Model
         'periode_pkl_id',
         'guru_id',
         'dudi_id',
+        'shift_id',
         'siswa_id',
         'dibuat_oleh',
         'approved_by',
@@ -94,6 +95,7 @@ class PenempatanPKL extends Model
             'periode_pkl_id' => 'integer',
             'guru_id' => 'integer',
             'dudi_id' => 'integer',
+            'shift_id' => 'integer',
             'siswa_id' => 'integer',
             'dibuat_oleh' => 'integer',
             'approved_by' => 'integer',
@@ -124,6 +126,12 @@ class PenempatanPKL extends Model
     public function dudi(): BelongsTo
     {
         return $this->belongsTo(Dudi::class);
+    }
+
+    /** @return BelongsTo<DudiShift, $this> */
+    public function shift(): BelongsTo
+    {
+        return $this->belongsTo(DudiShift::class, 'shift_id');
     }
 
     /** @return BelongsTo<Siswa, $this> */

@@ -53,6 +53,13 @@
                             <p class="mt-1 text-sm text-slate-500">
                                 Penempatan: <span class="font-semibold text-slate-700">{{ $penempatanAktif->dudi?->nama_perusahaan ?? '-' }}</span>
                             </p>
+                            @if($penempatanAktif->dudi?->is_shift && $penempatanAktif->shift)
+                                <div class="mt-2">
+                                    <span class="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 border border-indigo-200">
+                                        Shift: {{ $penempatanAktif->shift->nama_shift }} ({{ substr((string) $penempatanAktif->shift->jam_masuk, 0, 5) }} - {{ substr((string) $penempatanAktif->shift->jam_pulang, 0, 5) }})
+                                    </span>
+                                </div>
+                            @endif
                         </div>
                         <div class="flex flex-wrap items-center gap-3 sm:gap-4">
                             @if($todayAbsensi === null)

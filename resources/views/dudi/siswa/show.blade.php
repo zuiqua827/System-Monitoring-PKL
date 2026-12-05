@@ -110,6 +110,32 @@
                         </dl>
                     </div>
                 </div>
+
+                @if($penempatan->dudi?->is_shift)
+                <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm overflow-hidden">
+                    <div class="border-b border-slate-100 bg-slate-50/50 px-6 py-5">
+                        <h3 class="text-base font-bold text-slate-900">Jadwal Shift Siswa</h3>
+                    </div>
+                    <form action="{{ route('dudi.siswa.shift.update', $penempatan->id) }}" method="POST" class="px-6 py-5 space-y-4">
+                        @csrf
+                        @method('PUT')
+                        <div>
+                            <label for="shift_id" class="block text-sm font-medium text-slate-700">Pilih Shift Kerja</label>
+                            <select name="shift_id" id="shift_id" class="mt-1.5 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                                <option value="">-- Jadwal Reguler DUDI --</option>
+                                @foreach($penempatan->dudi->activeShifts as $shift)
+                                    <option value="{{ $shift->id }}" @selected((int) old('shift_id', $penempatan->shift_id) === $shift->id)>
+                                        {{ $shift->nama_shift }} ({{ substr((string) $shift->jam_masuk, 0, 5) }} - {{ substr((string) $shift->jam_pulang, 0, 5) }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700">
+                            Simpan Shift Siswa
+                        </button>
+                    </form>
+                </div>
+                @endif
             </div>
         </div>
     </div>

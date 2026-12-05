@@ -150,13 +150,31 @@
                     <select id="dudi_id" name="dudi_id" required
                             class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">-- Pilih DUDI --</option>
-                        @foreach(\App\Models\Dudi::all() as $dudi)
+                        @foreach(\App\Models\Dudi::with('activeShifts')->get() as $dudi)
                             <option value="{{ $dudi->id }}" {{ old('dudi_id', $penempatanPkl->dudi_id ?? '') == $dudi->id ? 'selected' : '' }}>
-                                {{ $dudi->nama_perusahaan }}
+                                {{ $dudi->nama_perusahaan }} {{ $dudi->is_shift ? '(Shift)' : '' }}
                             </option>
                         @endforeach
                     </select>
                     @error('dudi_id')
+                        <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="bg-white p-5">
+                    <label for="shift_id" class="block text-sm font-semibold text-slate-700">
+                        Shift Kerja (Opsional)
+                    </label>
+                    <select id="shift_id" name="shift_id"
+                            class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <option value="">-- Jadwal Reguler DUDI --</option>
+                        @foreach(\App\Models\DudiShift::with('dudi')->where('is_active', true)->orderBy('dudi_id')->orderBy('jam_masuk')->get() as $shiftOption)
+                            <option value="{{ $shiftOption->id }}" data-dudi-id="{{ $shiftOption->dudi_id }}" {{ old('shift_id', $penempatanPkl->shift_id ?? '') == $shiftOption->id ? 'selected' : '' }}>
+                                [{{ $shiftOption->dudi?->nama_perusahaan ?? '-' }}] {{ $shiftOption->nama_shift }} ({{ substr((string) $shiftOption->jam_masuk, 0, 5) }} - {{ substr((string) $shiftOption->jam_pulang, 0, 5) }})
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-slate-400">Hanya diisi jika DUDI menggunakan sistem jadwal shift.</p>
+                    @error('shift_id')
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>

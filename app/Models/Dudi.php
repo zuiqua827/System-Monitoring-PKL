@@ -97,6 +97,7 @@ class Dudi extends Model
         'latitude',
         'longitude',
         'status_aktif',
+        'is_shift',
         'sso_enabled',
         'sipintu_synced_at',
         'jam_masuk',
@@ -122,6 +123,7 @@ class Dudi extends Model
             'latitude' => 'decimal:8',
             'longitude' => 'decimal:8',
             'status_aktif' => 'boolean',
+            'is_shift' => 'boolean',
             'sso_enabled' => 'boolean',
             'sipintu_synced_at' => 'datetime',
             'jam_masuk' => 'datetime:H:i:s',
@@ -132,6 +134,18 @@ class Dudi extends Model
             'hari_operasional' => 'array',
             'deleted_at' => 'datetime',
         ];
+    }
+
+    /** @return HasMany<DudiShift, $this> */
+    public function shifts(): HasMany
+    {
+        return $this->hasMany(DudiShift::class, 'dudi_id')->orderBy('jam_masuk');
+    }
+
+    /** @return HasMany<DudiShift, $this> */
+    public function activeShifts(): HasMany
+    {
+        return $this->shifts()->where('is_active', true);
     }
 
     /**

@@ -139,8 +139,100 @@
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Total Penempatan PKL</p>
                         <p class="mt-1 text-sm font-semibold text-slate-900">{{ $dudi->penempatan_count ?? $dudi->penempatan()->count() }}</p>
                     </div>
+                    <div class="bg-white p-5">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Sistem Jadwal</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">
+                            {{ $dudi->is_shift ? 'Menggunakan Shift (' . $dudi->shifts()->count() . ' shift)' : 'Reguler (Non-Shift)' }}
+                        </p>
+                    </div>
                 </div>
             </div>
+
+            {{-- Manajemen Jadwal Shift (Admin) --}}
+            @unless($dudi->trashed())
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
+                <div class="flex flex-col gap-3 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Jadwal Shift DUDI</h3>
+                        <p class="mt-1 text-sm text-slate-500">Kelola sistem shift kerja untuk DUDI ini (opsional, default reguler).</p>
+                    </div>
+                    @can('update', $dudi)
+                        <form method="POST" action="{{ route('admin.dudi.toggle-shift', $dudi->id) }}">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="is_shift" value="{{ $dudi->is_shift ? '0' : '1' }}">
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition {{ $dudi->is_shift ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200' }}">
+                                {{ $dudi->is_shift ? 'Shift: Aktif (Nonaktifkan)' : 'Shift: Nonaktif (Aktifkan)' }}
+                            </button>
+                        </form>
+                    @endcan
+                </div>
+                <div class="p-6 space-y-4">
+                    @can('update', $dudi)
+                    <form method="POST" action="{{ route('admin.dudi.shifts.store', $dudi->id) }}" class="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 lg:grid-cols-6">
+                        @csrf
+                        <div class="lg:col-span-2">
+                            <input type="text" name="nama_shift" required placeholder="Nama Shift (mis. Shift Pagi)" class="block w-full rounded-xl border-slate-300 text-sm shadow-sm">
+                        </div>
+                        <div>
+                            <input type="time" name="jam_masuk" required value="08:00" class="block w-full rounded-xl border-slate-300 text-sm shadow-sm">
+                        </div>
+                        <div>
+                            <input type="time" name="jam_pulang" required value="16:00" class="block w-full rounded-xl border-slate-300 text-sm shadow-sm">
+                        </div>
+                        <div>
+                            <input type="number" name="toleransi_menit" min="0" max="180" value="15" placeholder="Toleransi (m)" class="block w-full rounded-xl border-slate-300 text-sm shadow-sm">
+                        </div>
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                                <input type="checkbox" name="is_overnight" value="1" class="rounded border-slate-300 text-blue-600">
+                                Overnight
+                            </label>
+                            <button type="submit" class="rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-blue-700">Tambah</button>
+                        </div>
+                    </form>
+                    @endcan
+
+                    @php $adminShifts = $dudi->shifts()->get(); @endphp
+                    @if($adminShifts->isNotEmpty())
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="w-full divide-y divide-slate-200 text-sm">
+                                <thead class="bg-slate-50">
+                                    <tr>
+                                        <th class="px-4 py-2.5 text-left text-xs font-bold uppercase text-slate-500">Shift</th>
+                                        <th class="px-4 py-2.5 text-left text-xs font-bold uppercase text-slate-500">Jam Masuk</th>
+                                        <th class="px-4 py-2.5 text-left text-xs font-bold uppercase text-slate-500">Jam Pulang</th>
+                                        <th class="px-4 py-2.5 text-left text-xs font-bold uppercase text-slate-500">Toleransi</th>
+                                        <th class="px-4 py-2.5 text-left text-xs font-bold uppercase text-slate-500">Tipe</th>
+                                        <th class="px-4 py-2.5 text-right text-xs font-bold uppercase text-slate-500">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    @foreach($adminShifts as $s)
+                                        <tr>
+                                            <td class="px-4 py-2.5 font-semibold text-slate-900">{{ $s->nama_shift }}</td>
+                                            <td class="px-4 py-2.5 font-mono text-slate-700">{{ substr((string) $s->jam_masuk, 0, 5) }}</td>
+                                            <td class="px-4 py-2.5 font-mono text-slate-700">{{ substr((string) $s->jam_pulang, 0, 5) }}</td>
+                                            <td class="px-4 py-2.5 text-slate-600">{{ $s->toleransi_menit }} menit</td>
+                                            <td class="px-4 py-2.5">{{ $s->is_overnight ? 'Overnight' : 'Normal' }}</td>
+                                            <td class="px-4 py-2.5 text-right">
+                                                @can('update', $dudi)
+                                                <form method="POST" action="{{ route('admin.dudi.shifts.destroy', [$dudi->id, $s->id]) }}" class="inline">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100">Hapus</button>
+                                                </form>
+                                                @endcan
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                </div>
+            </div>
+            @endunless
 
             {{-- Tombol Aksi --}}
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">

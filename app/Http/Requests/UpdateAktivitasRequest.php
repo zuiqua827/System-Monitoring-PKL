@@ -29,9 +29,9 @@ class UpdateAktivitasRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
-            // Tanggal is intentionally excluded — it is set once at creation
-            // and must never be changed via the edit form.
+        $isSuperAdmin = $this->user()?->hasRole('Super Admin') ?? false;
+
+        $rules = [
             'jam_mulai' => ['nullable'],
             'jam_selesai' => ['nullable', 'after_or_equal:jam_mulai'],
             'judul' => ['required', 'string', 'max:255'],
@@ -42,6 +42,16 @@ class UpdateAktivitasRequest extends FormRequest
             'alasan_terlambat' => ['nullable', 'string', 'max:1000'],
             'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
         ];
+
+        if ($isSuperAdmin) {
+            $rules['penempatan_pkl_id'] = ['sometimes', 'required', 'integer', 'exists:penempatan_pkl,id'];
+            $rules['tanggal'] = ['sometimes', 'required', 'date'];
+            $rules['status'] = ['nullable', 'string', 'in:draft,menunggu_validasi,disetujui,ditolak'];
+            $rules['catatan_reviewer'] = ['nullable', 'string', 'max:1000'];
+            $rules['catatan_guru'] = ['nullable', 'string', 'max:1000'];
+        }
+
+        return $rules;
     }
 
     /**

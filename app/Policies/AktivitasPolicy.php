@@ -50,18 +50,18 @@ class AktivitasPolicy
 
         // Guru can only view aktivitas of students under their guidance
         if ($user->hasRole('Guru') && $user->guru) {
-            return $aktivitas->penempatanPKL->guru_id === $user->guru->id;
+            return $aktivitas->penempatanPKL?->guru_id === $user->guru->id;
         }
 
         // Siswa can only view own aktivitas
         if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id;
+            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id;
         }
 
         // DUDI can only view aktivitas of students in their company
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
-            return $dudi !== null && $aktivitas->penempatanPKL->dudi_id === $dudi->id;
+            return $dudi !== null && $aktivitas->penempatanPKL?->dudi_id === $dudi->id;
         }
 
         return false;
@@ -91,7 +91,7 @@ class AktivitasPolicy
 
         // Siswa can edit own aktivitas that are still in draft or rejected (for revision)
         if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id
+            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id
                 && in_array($aktivitas->status, ['draft', 'ditolak'], true);
         }
 
@@ -109,7 +109,7 @@ class AktivitasPolicy
 
         // Siswa can only delete own aktivitas that are still in draft
         if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id
+            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id
                 && $aktivitas->status === 'draft';
         }
 
@@ -139,7 +139,7 @@ class AktivitasPolicy
     {
         // Siswa can submit own draft or revised (rejected) aktivitas
         if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL->siswa_id === $user->siswa->id
+            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id
                 && in_array($aktivitas->status, ['draft', 'ditolak'], true);
         }
 
@@ -153,7 +153,7 @@ class AktivitasPolicy
     {
         // Guru can validate aktivitas of students under their guidance
         if ($user->hasRole('Guru') && $user->guru) {
-            return $aktivitas->penempatanPKL->guru_id === $user->guru->id
+            return $aktivitas->penempatanPKL?->guru_id === $user->guru->id
                 && $aktivitas->status === 'menunggu_validasi';
         }
 
@@ -161,7 +161,7 @@ class AktivitasPolicy
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
             return $dudi !== null
-                && $aktivitas->penempatanPKL->dudi_id === $dudi->id
+                && $aktivitas->penempatanPKL?->dudi_id === $dudi->id
                 && $aktivitas->status === 'menunggu_validasi';
         }
 

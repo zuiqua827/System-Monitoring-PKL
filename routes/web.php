@@ -180,9 +180,17 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::delete('absensi/{absensi}/force-delete', [AdminAbsensiController::class, 'forceDelete'])->name('absensi.force-delete')->withTrashed();
 
     // Master Aktivitas Harian
-    Route::resource('aktivitas', AdminAktivitasController::class);
-    Route::post('aktivitas/{aktivitas}/restore', [AdminAktivitasController::class, 'restore'])->name('aktivitas.restore')->withTrashed();
-    Route::delete('aktivitas/{aktivitas}/force-delete', [AdminAktivitasController::class, 'forceDelete'])->name('aktivitas.force-delete')->withTrashed();
+    Route::resource('aktivitas', AdminAktivitasController::class)
+        ->parameters(['aktivitas' => 'aktivitas'])
+        ->withTrashed(['show']);
+    Route::match(['post', 'patch'], 'aktivitas/{aktivitas}/verify', [AdminAktivitasController::class, 'verify'])
+        ->name('aktivitas.verify');
+    Route::post('aktivitas/{aktivitas}/restore', [AdminAktivitasController::class, 'restore'])
+        ->name('aktivitas.restore')
+        ->withTrashed();
+    Route::delete('aktivitas/{aktivitas}/force-delete', [AdminAktivitasController::class, 'forceDelete'])
+        ->name('aktivitas.force-delete')
+        ->withTrashed();
 
     // Master Penilaian PKL
     Route::resource('penilaian', AdminPenilaianController::class);

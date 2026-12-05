@@ -2,6 +2,20 @@
     /**
      * @var \App\Models\Aktivitas $aktivitas
      */
+    $penempatan = $aktivitas->penempatanPKL;
+    $siswa = $penempatan?->siswa;
+    $guru = $penempatan?->guru;
+    $dudi = $penempatan?->dudi;
+    $periode = $penempatan?->periodePKL;
+    $rawStatus = (string) ($aktivitas->status ?? '');
+    $statusClasses = [
+        'draft' => 'bg-slate-100 text-slate-800',
+        'menunggu_validasi' => 'bg-amber-100 text-amber-800',
+        'disetujui' => 'bg-emerald-100 text-emerald-800',
+        'ditolak' => 'bg-red-100 text-red-800',
+    ];
+    $statusClass = $statusClasses[$rawStatus] ?? 'bg-slate-100 text-slate-800';
+    $statusLabel = App\Enums\AktivitasStatus::tryFrom($rawStatus)?->label() ?? ($rawStatus !== '' ? $rawStatus : '-');
 @endphp
 
 @extends('layouts.app')
@@ -33,82 +47,97 @@
                     <h3 class="text-base font-bold text-slate-900">Informasi Aktivitas</h3>
                     <p class="mt-1 text-sm text-slate-500">Data aktivitas harian PKL</p>
                 </div>
-                <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+                <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-2">
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Siswa</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->penempatanPKL?->siswa?->nama ?? '-' }}</p>
-                        @if($aktivitas->penempatanPKL?->siswa)
-                            <p class="mt-0.5 text-xs text-slate-500">NIS: {{ $aktivitas->penempatanPKL->siswa->nis }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">
+                            {{ $siswa?->nama ?? '-' }}
+                            @if($siswa && method_exists($siswa, 'trashed') && $siswa->trashed())
+                                <span class="ml-1 text-xs font-normal text-rose-600">(Data Siswa Terhapus)</span>
+                            @endif
+                        </p>
+                        @if($siswa?->nis)
+                            <p class="mt-0.5 text-xs text-slate-500">NIS: {{ $siswa->nis }}</p>
                         @endif
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Status</p>
                         <p class="mt-1 text-sm font-semibold">
-                            @php
-                                $statusClasses = [
-                                    'draft' => 'bg-slate-100 text-slate-800',
-                                    'menunggu_validasi' => 'bg-amber-100 text-amber-800',
-                                    'disetujui' => 'bg-emerald-100 text-emerald-800',
-                                    'ditolak' => 'bg-red-100 text-red-800',
-                                ];
-                                $statusClass = $statusClasses[$aktivitas->status] ?? 'bg-slate-100 text-slate-800';
-                            @endphp
                             <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClass }}">
-                                {{ App\Enums\AktivitasStatus::tryFrom($aktivitas->status)?->label() ?? $aktivitas->status }}
+                                {{ $statusLabel }}
                             </span>
                             @if($aktivitas->trashed())
                                 <span class="ml-1 inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">Dihapus</span>
+                            @endif
+                            @if($aktivitas->terlambat_diisi)
+                                <span class="ml-1 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">Terlambat Diisi</span>
                             @endif
                         </p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->tanggal ? $aktivitas->tanggal->format('d/m/Y') : '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->tanggal?->format('d/m/Y') ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Jam</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->jam_mulai ?? '-' }} - {{ $aktivitas->jam_selesai ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->jam_mulai ?: '-' }} - {{ $aktivitas->jam_selesai ?: '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Guru Pembimbing</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->penempatanPKL?->guru?->nama ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">
+                            {{ $guru?->nama ?? '-' }}
+                            @if($guru && method_exists($guru, 'trashed') && $guru->trashed())
+                                <span class="ml-1 text-xs font-normal text-rose-600">(Terhapus)</span>
+                            @endif
+                        </p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Perusahaan (DUDI)</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">
+                            {{ $dudi?->nama_perusahaan ?? '-' }}
+                            @if($dudi && method_exists($dudi, 'trashed') && $dudi->trashed())
+                                <span class="ml-1 text-xs font-normal text-rose-600">(Terhapus)</span>
+                            @endif
+                        </p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Periode PKL</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->penempatanPKL?->periodePKL?->nama ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $periode?->nama ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal Dibuat</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->created_at ? $aktivitas->created_at->format('d/m/Y H:i') : '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->created_at?->format('d/m/Y H:i') ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5 sm:col-span-2">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Judul</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->judul }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->judul ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5 sm:col-span-2">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Deskripsi</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->deskripsi ?: '-' }}</p>
+                        <p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">{{ $aktivitas->deskripsi ?: '-' }}</p>
                     </div>
+                    @if($aktivitas->terlambat_diisi && $aktivitas->alasan_terlambat)
+                    <div class="bg-white p-5 sm:col-span-2">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-amber-600">Alasan Keterlambatan Pengisian</p>
+                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->alasan_terlambat }}</p>
+                    </div>
+                    @endif
                     @if($aktivitas->hasil)
                     <div class="bg-white p-5 sm:col-span-2">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Hasil</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->hasil }}</p>
+                        <p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">{{ $aktivitas->hasil }}</p>
                     </div>
                     @endif
                     @if($aktivitas->kendala)
                     <div class="bg-white p-5 sm:col-span-2">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Kendala</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->kendala }}</p>
+                        <p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">{{ $aktivitas->kendala }}</p>
                     </div>
                     @endif
                     @if($aktivitas->solusi)
                     <div class="bg-white p-5 sm:col-span-2">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Solusi</p>
-                        <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->solusi }}</p>
+                        <p class="mt-1 whitespace-pre-wrap text-sm text-slate-700">{{ $aktivitas->solusi }}</p>
                     </div>
                     @endif
                     @if($aktivitas->foto_kegiatan)
@@ -121,21 +150,21 @@
             </div>
 
             {{-- Informasi Validasi DUDI & Guru --}}
-            @if($aktivitas->catatan_reviewer || $aktivitas->approvedBy || $aktivitas->catatan_guru || $aktivitas->validatedBy)
+            @if($aktivitas->catatan_reviewer || $aktivitas->approvedBy || $aktivitas->catatan_guru || $aktivitas->validatedBy || $aktivitas->rejected_reason)
             <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
                 <div class="border-b border-slate-100 px-6 py-5">
-                    <h3 class="text-base font-bold text-slate-900">Validasi DUDI &amp; Guru</h3>
-                    <p class="mt-1 text-sm text-slate-500">Informasi validasi dari DUDI dan guru pembimbing</p>
+                    <h3 class="text-base font-bold text-slate-900">Riwayat Validasi</h3>
+                    <p class="mt-1 text-sm text-slate-500">Informasi validasi dari DUDI, Guru Pembimbing, atau Admin</p>
                 </div>
-                <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
-                    @if($aktivitas->approvedBy)
+                <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-2">
+                    @if($aktivitas->approvedBy || $aktivitas->approved_at)
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Divalidasi DUDI Oleh</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approvedBy->name }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approvedBy?->name ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal Validasi DUDI</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approved_at ? $aktivitas->approved_at->format('d/m/Y H:i') : '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->approved_at?->format('d/m/Y H:i') ?? '-' }}</p>
                     </div>
                     @endif
                     @if($aktivitas->catatan_reviewer)
@@ -144,25 +173,71 @@
                         <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->catatan_reviewer }}</p>
                     </div>
                     @endif
-                    @if($aktivitas->validatedBy)
+                    @if($aktivitas->validatedBy || $aktivitas->validated_at)
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Divalidasi Oleh</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->validatedBy->name }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->validatedBy?->name ?? '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal Validasi</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->validated_at ? $aktivitas->validated_at->format('d/m/Y H:i') : '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->validated_at?->format('d/m/Y H:i') ?? '-' }}</p>
                     </div>
                     @endif
                     @if($aktivitas->catatan_guru)
                     <div class="bg-white p-5 sm:col-span-2">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan Guru</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan Evaluasi</p>
                         <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->catatan_guru }}</p>
+                    </div>
+                    @endif
+                    @if($aktivitas->rejected_reason)
+                    <div class="bg-white p-5 sm:col-span-2">
+                        <p class="text-xs font-semibold uppercase tracking-wide text-rose-500">Alasan Penolakan Terakhir</p>
+                        <p class="mt-1 text-sm text-rose-700">{{ $aktivitas->rejected_reason }}</p>
                     </div>
                     @endif
                 </div>
             </div>
             @endif
+
+            {{-- Form Verifikasi / Ubah Status oleh Super Admin --}}
+            @unless($aktivitas->trashed())
+                @can('update', $aktivitas)
+                <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
+                    <div class="border-b border-slate-100 px-6 py-5">
+                        <h3 class="text-base font-bold text-slate-900">Verifikasi / Ubah Status Aktivitas</h3>
+                        <p class="mt-1 text-sm text-slate-500">Setujui, tolak, atau perbarui status aktivitas siswa secara langsung</p>
+                    </div>
+                    <form method="POST" action="{{ route('admin.aktivitas.verify', $aktivitas->id) }}" class="p-6 space-y-4">
+                        @csrf
+                        @method('PATCH')
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label for="verify_status" class="block text-sm font-semibold text-slate-700">Status Aktivitas <span class="text-red-500">*</span></label>
+                                <select id="verify_status" name="status" required
+                                        class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                                    @foreach(App\Enums\AktivitasStatus::cases() as $s)
+                                        <option value="{{ $s->value }}" {{ old('status', $rawStatus) === $s->value ? 'selected' : '' }}>
+                                            {{ $s->label() }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label for="verify_catatan" class="block text-sm font-semibold text-slate-700">Catatan Evaluasi / Alasan Penolakan</label>
+                                <input type="text" id="verify_catatan" name="catatan" value="{{ old('catatan', $aktivitas->catatan_guru ?? '') }}"
+                                       placeholder="Opsional (diisi terutama jika ditolak)"
+                                       class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                            </div>
+                        </div>
+                        <div class="flex justify-end">
+                            <button type="submit" class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+                                Simpan Status
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                @endcan
+            @endunless
 
             {{-- Tombol Aksi --}}
             <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-end">
@@ -232,4 +307,3 @@
     </div>
 </div>
 @endsection
-

@@ -29,16 +29,24 @@ class StoreAktivitasRequest extends FormRequest
      */
     public function rules(): array
     {
+        $isSuperAdmin = $this->user()?->hasRole('Super Admin') ?? false;
         $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
         $maxBackdateDays = max(0, (int) config('pkl.aktivitas.max_backdate_days', 2));
         $today = Carbon::today($timezone)->toDateString();
         $minDate = Carbon::today($timezone)->subDays($maxBackdateDays)->toDateString();
 
+        $tanggalRules = $isSuperAdmin
+            ? ['required', 'date']
+            : ['required', 'date', "after_or_equal:{$minDate}", "before_or_equal:{$today}"];
+
         return [
             'penempatan_pkl_id' => ['required', 'integer', 'exists:penempatan_pkl,id'],
-            'tanggal' => ['required', 'date', "after_or_equal:{$minDate}", "before_or_equal:{$today}"],
+            'tanggal' => $tanggalRules,
             'alasan_terlambat' => [
-                Rule::requiredIf(function () use ($today): bool {
+                Rule::requiredIf(function () use ($today, $isSuperAdmin): bool {
+                    if ($isSuperAdmin) {
+                        return false;
+                    }
                     $tanggalInput = $this->input('tanggal');
                     return is_string($tanggalInput) && $tanggalInput !== '' && $tanggalInput < $today;
                 }),
@@ -53,6 +61,9 @@ class StoreAktivitasRequest extends FormRequest
             'hasil' => ['nullable', 'string'],
             'kendala' => ['nullable', 'string'],
             'solusi' => ['nullable', 'string'],
+            'status' => $isSuperAdmin
+                ? ['nullable', 'string', 'in:draft,menunggu_validasi,disetujui,ditolak']
+                : ['prohibited'],
             'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
         ];
     }

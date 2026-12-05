@@ -74,7 +74,11 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                 $tanggalAktivitas = \Illuminate\Support\Carbon::parse($data['tanggal'], $timezone);
                 $terlambatDiisi = $tanggalAktivitas->lt(\Illuminate\Support\Carbon::today($timezone));
 
-                return $this->aktivitasRepository->create([
+                $initialStatus = isset($data['status']) && in_array($data['status'], AktivitasStatus::values(), true)
+                    ? $data['status']
+                    : AktivitasStatus::DRAFT->value;
+
+                $payload = [
                     'penempatan_pkl_id' => $data['penempatan_pkl_id'],
                     'tanggal' => $data['tanggal'],
                     'jam_mulai' => $data['jam_mulai'] ?? null,
@@ -85,10 +89,17 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                     'kendala' => $data['kendala'] ?? null,
                     'solusi' => $data['solusi'] ?? null,
                     'foto_kegiatan' => $fotoPath,
-                    'status' => AktivitasStatus::DRAFT->value,
+                    'status' => $initialStatus,
                     'terlambat_diisi' => $terlambatDiisi,
                     'alasan_terlambat' => $terlambatDiisi ? ($data['alasan_terlambat'] ?? null) : null,
-                ]);
+                ];
+
+                if ($initialStatus === AktivitasStatus::DISETUJUI->value) {
+                    $payload['validated_by'] = Auth::id();
+                    $payload['validated_at'] = now();
+                }
+
+                return $this->aktivitasRepository->create($payload);
             });
         } catch (\Throwable $e) {
             if ($fotoPath !== null) {
@@ -106,6 +117,10 @@ class AktivitasService extends Service implements AktivitasServiceInterface
      */
     public function update(Aktivitas $aktivitas, array $data): Aktivitas
     {
+        if (!$aktivitas->exists) {
+            throw new ModelNotFoundException('Data aktivitas tidak valid atau tidak ditemukan.');
+        }
+
         $oldFotoPath = $aktivitas->foto_kegiatan;
         $newFotoPath = null;
 
@@ -127,6 +142,31 @@ class AktivitasService extends Service implements AktivitasServiceInterface
                     'solusi' => $data['solusi'] ?? null,
                     'alasan_terlambat' => $data['alasan_terlambat'] ?? $aktivitas->alasan_terlambat,
                 ];
+
+                if (isset($data['penempatan_pkl_id'])) {
+                    $updateData['penempatan_pkl_id'] = (int) $data['penempatan_pkl_id'];
+                }
+
+                if (array_key_exists('catatan_reviewer', $data)) {
+                    $updateData['catatan_reviewer'] = $data['catatan_reviewer'];
+                }
+
+                if (array_key_exists('catatan_guru', $data)) {
+                    $updateData['catatan_guru'] = $data['catatan_guru'];
+                }
+
+                if (isset($data['status']) && in_array($data['status'], AktivitasStatus::values(), true) && $data['status'] !== $aktivitas->status) {
+                    $updateData['status'] = $data['status'];
+                    if ($data['status'] === AktivitasStatus::DISETUJUI->value) {
+                        $updateData['validated_by'] = Auth::id();
+                        $updateData['validated_at'] = now();
+                    } elseif ($data['status'] === AktivitasStatus::DITOLAK->value) {
+                        $catatanPenolakan = $data['catatan_guru'] ?? $data['catatan_reviewer'] ?? $aktivitas->rejected_reason;
+                        $updateData['rejected_reason'] = $catatanPenolakan;
+                        $updateData['validated_by'] = Auth::id();
+                        $updateData['validated_at'] = now();
+                    }
+                }
 
                 if ($newFotoPath !== null) {
                     $updateData['foto_kegiatan'] = $newFotoPath;
@@ -150,12 +190,23 @@ class AktivitasService extends Service implements AktivitasServiceInterface
         return $updated;
     }
 
-/**
+    /**
      * {@inheritDoc}
      */
-public function destroy(Aktivitas $aktivitas): bool
+    public function destroy(Aktivitas $aktivitas): bool
     {
-        return $this->aktivitasRepository->delete($aktivitas);
+        if (!$aktivitas->exists) {
+            throw new ModelNotFoundException('Data aktivitas tidak ditemukan.');
+        }
+
+        return (bool) $this->transaction(function () use ($aktivitas): bool {
+            $deleted = $this->aktivitasRepository->delete($aktivitas);
+            if (!$deleted) {
+                throw new \RuntimeException('Gagal menghapus data aktivitas.');
+            }
+
+            return true;
+        });
     }
 
     /**
@@ -163,7 +214,13 @@ public function destroy(Aktivitas $aktivitas): bool
      */
     public function restore(Aktivitas $aktivitas): bool
     {
-        return $this->aktivitasRepository->restore($aktivitas);
+        if (!$aktivitas->exists) {
+            throw new ModelNotFoundException('Data aktivitas tidak ditemukan.');
+        }
+
+        return (bool) $this->transaction(function () use ($aktivitas): bool {
+            return $this->aktivitasRepository->restore($aktivitas);
+        });
     }
 
     /**
@@ -171,12 +228,23 @@ public function destroy(Aktivitas $aktivitas): bool
      */
     public function forceDelete(Aktivitas $aktivitas): bool
     {
-        // Delete associated photo
-        if ($aktivitas->foto_kegiatan) {
-            Storage::disk('public')->delete($aktivitas->foto_kegiatan);
+        if (!$aktivitas->exists) {
+            throw new ModelNotFoundException('Data aktivitas tidak ditemukan.');
         }
 
-        return $this->aktivitasRepository->forceDelete($aktivitas);
+        $fotoPath = $aktivitas->foto_kegiatan;
+
+        $deleted = (bool) $this->transaction(function () use ($aktivitas): bool {
+            $aktivitas->komentar()->withTrashed()->forceDelete();
+
+            return $this->aktivitasRepository->forceDelete($aktivitas);
+        });
+
+        if ($deleted && $fotoPath) {
+            Storage::disk('public')->delete($fotoPath);
+        }
+
+        return $deleted;
     }
 
     /**
@@ -315,6 +383,80 @@ public function destroy(Aktivitas $aktivitas): bool
                 'danger',
                 ['jenis' => 'aktivitas_ditolak', 'aktivitas_id' => $updated->id],
             );
+        }
+
+        return $updated;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function updateStatusByAdmin(Aktivitas $aktivitas, array $data): Aktivitas
+    {
+        if (!$aktivitas->exists) {
+            throw new ModelNotFoundException('Data aktivitas tidak ditemukan.');
+        }
+
+        if ($aktivitas->trashed()) {
+            throw new \RuntimeException('Aktivitas yang sudah dihapus tidak dapat diubah statusnya. Pulihkan terlebih dahulu.');
+        }
+
+        /** @var Aktivitas $updated */
+        $updated = $this->transaction(function () use ($aktivitas, $data): Model {
+            $status = (string) ($data['status'] ?? '');
+            if (!in_array($status, AktivitasStatus::values(), true)) {
+                throw new \RuntimeException('Status aktivitas tidak valid.');
+            }
+
+            $user = Auth::user();
+            $catatan = $data['catatan'] ?? $data['catatan_guru'] ?? $data['catatan_reviewer'] ?? null;
+            $riwayat = is_array($aktivitas->riwayat_penolakan) ? $aktivitas->riwayat_penolakan : [];
+
+            $payload = [
+                'status' => $status,
+            ];
+
+            if ($catatan !== null && $catatan !== '') {
+                $payload['catatan_guru'] = $catatan;
+            }
+
+            if ($status === AktivitasStatus::DISETUJUI->value) {
+                $payload['validated_by'] = $user?->id;
+                $payload['validated_at'] = now();
+            } elseif ($status === AktivitasStatus::DITOLAK->value) {
+                $payload['validated_by'] = $user?->id;
+                $payload['validated_at'] = now();
+                $payload['rejected_reason'] = $catatan ?: ($aktivitas->rejected_reason ?? 'Ditolak oleh Super Admin.');
+                $riwayat[] = [
+                    'tanggal' => now()->toIso8601String(),
+                    'oleh' => $user?->name ?? 'Super Admin',
+                    'role' => 'Super Admin',
+                    'catatan' => $payload['rejected_reason'],
+                ];
+                $payload['riwayat_penolakan'] = $riwayat;
+            } elseif ($status === AktivitasStatus::MENUNGGU_VALIDASI->value && $aktivitas->dikirim_pada === null) {
+                $payload['dikirim_pada'] = now();
+            }
+
+            return $this->aktivitasRepository->update($aktivitas, $payload);
+        });
+
+        if ($updated->status === AktivitasStatus::DITOLAK->value) {
+            $updated->loadMissing([
+                'penempatanPKL' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.siswa' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.siswa.user' => fn ($q) => $q->withTrashed(),
+            ]);
+            $targetUser = $updated->penempatanPKL?->siswa?->user;
+            if ($targetUser !== null && !$targetUser->trashed()) {
+                app(PklNotificationService::class)->notifyUser(
+                    $targetUser,
+                    'Aktivitas Ditolak',
+                    'Aktivitas "' . $updated->judul . '" ditolak oleh Admin. Alasan: ' . ($updated->rejected_reason ?? '-'),
+                    'danger',
+                    ['jenis' => 'aktivitas_ditolak', 'aktivitas_id' => $updated->id],
+                );
+            }
         }
 
         return $updated;

@@ -35,12 +35,13 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
     ): LengthAwarePaginator {
         $query = $this->newQuery()->withTrashed()
             ->with([
-                'penempatanPKL',
-                'penempatanPKL.siswa',
-                'penempatanPKL.guru',
-                'penempatanPKL.dudi',
-                'penempatanPKL.periodePKL',
-                'validatedBy',
+                'penempatanPKL' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.siswa' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.guru' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.dudi' => fn ($q) => $q->withTrashed(),
+                'penempatanPKL.periodePKL' => fn ($q) => $q->withTrashed(),
+                'approvedBy' => fn ($q) => $q->withTrashed(),
+                'validatedBy' => fn ($q) => $q->withTrashed(),
             ]);
 
         // Search by keyword (siswa, judul)
@@ -48,9 +49,14 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
             $query->where(function ($q) use ($keyword): void {
                 $q->where('judul', 'like', "%{$keyword}%")
                   ->orWhere('deskripsi', 'like', "%{$keyword}%")
-                  ->orWhereHas('penempatanPKL.siswa', function ($sq) use ($keyword): void {
-                      $sq->where('nama', 'like', "%{$keyword}%")
-                         ->orWhere('nis', 'like', "%{$keyword}%");
+                  ->orWhereHas('penempatanPKL', function ($pq) use ($keyword): void {
+                      $pq->withTrashed()->whereHas('siswa', function ($sq) use ($keyword): void {
+                          $sq->withTrashed()
+                             ->where(function ($nameOrNis) use ($keyword): void {
+                                 $nameOrNis->where('nama', 'like', "%{$keyword}%")
+                                           ->orWhere('nis', 'like', "%{$keyword}%");
+                             });
+                      });
                   });
             });
         }

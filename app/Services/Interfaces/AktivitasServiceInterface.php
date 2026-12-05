@@ -91,6 +91,13 @@ interface AktivitasServiceInterface
     public function validateAktivitas(Aktivitas $aktivitas, array $data): Aktivitas;
 
     /**
+     * Verify or update the status of an aktivitas by Super Admin.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function updateStatusByAdmin(Aktivitas $aktivitas, array $data): Aktivitas;
+
+    /**
      * Bulk validate aktivitas for a specific DUDI.
      *
      * @param list<int> $aktivitasIds

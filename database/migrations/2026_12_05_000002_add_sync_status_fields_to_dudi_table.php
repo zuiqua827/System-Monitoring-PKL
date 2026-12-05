@@ -40,19 +40,21 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('dudi', function (Blueprint $table): void {
-            if (Schema::hasColumn('dudi', 'sync_error')) {
-                $table->dropColumn('sync_error');
-            }
-
-            if (Schema::hasColumn('dudi', 'last_synced_at')) {
-                $table->dropColumn('last_synced_at');
-            }
-
-            if (Schema::hasColumn('dudi', 'sync_status')) {
+        if (Schema::hasColumn('dudi', 'sync_status')) {
+            Schema::table('dudi', function (Blueprint $table): void {
                 $table->dropIndex('dudi_sync_status_idx');
-                $table->dropColumn('sync_status');
-            }
-        });
+            });
+        }
+
+        $columns = array_values(array_filter(
+            ['sync_error', 'last_synced_at', 'sync_status'],
+            static fn (string $col): bool => Schema::hasColumn('dudi', $col),
+        ));
+
+        if ($columns !== []) {
+            Schema::table('dudi', function (Blueprint $table) use ($columns): void {
+                $table->dropColumn($columns);
+            });
+        }
     }
 };

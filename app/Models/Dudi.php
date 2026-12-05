@@ -190,7 +190,23 @@ class Dudi extends Model
         if ($val instanceof \DateTimeInterface) {
             return $val->format('H:i:s');
         }
-        return $val ? (string) $val : '08:15:00';
+        if ($val) {
+            return (string) $val;
+        }
+
+        if ($this->jam_masuk) {
+            $jamMasukStr = $this->jam_masuk instanceof \DateTimeInterface
+                ? $this->jam_masuk->format('H:i:s')
+                : (string) $this->jam_masuk;
+            $toleransi = max(0, (int) ($this->toleransi_keterlambatan ?? 15));
+            try {
+                return Carbon::parse($jamMasukStr)->addMinutes($toleransi)->format('H:i:s');
+            } catch (\Throwable) {
+                // Fallback below
+            }
+        }
+
+        return '08:15:00';
     }
 
     /**

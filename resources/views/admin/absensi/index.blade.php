@@ -109,25 +109,11 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ?? '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
-                                        $statusEnum = AbsensiStatus::tryFrom($absensi->status);
+                                        $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
                                     @endphp
-                                    @if($statusEnum)
-                                        @php
-                                            $statusColors = [
-                                                'hadir' => 'bg-emerald-100 text-emerald-800',
-                                                'terlambat' => 'bg-amber-100 text-amber-800',
-                                                'izin' => 'bg-blue-100 text-blue-800',
-                                                'sakit' => 'bg-orange-100 text-orange-800',
-                                                'alpha' => 'bg-red-100 text-red-800',
-                                            ];
-                                            $colorClass = $statusColors[$absensi->status] ?? 'bg-slate-100 text-slate-800';
-                                        @endphp
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $colorClass }}">
-                                            {{ $statusEnum->label() }}
-                                        </span>
-                                    @else
-                                        <span class="text-slate-400">{{ $absensi->status }}</span>
-                                    @endif
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                        {{ $badge['label'] }}
+                                    </span>
                                     @if($absensi->trashed())
                                         <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800 ml-1">Dihapus</span>
                                     @endif

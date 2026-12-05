@@ -107,10 +107,33 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
      */
     public function findTodayByPenempatan(int $penempatanPklId): ?Absensi
     {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $today = Carbon::today($timezone)->toDateString();
+        $yesterday = Carbon::yesterday($timezone)->toDateString();
+
+        // 1. Prioritize an open active session (checked in, not yet checked out) from today or yesterday (overnight shift)
+        /** @var Absensi|null $openSession */
+        $openSession = $this->newQuery()
+            ->where('penempatan_pkl_id', $penempatanPklId)
+            ->where(function ($q) use ($today, $yesterday): void {
+                $q->whereDate('tanggal', $today)
+                    ->orWhereDate('tanggal', $yesterday);
+            })
+            ->whereNotNull('jam_masuk')
+            ->whereNull('jam_keluar')
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->first();
+
+        if ($openSession !== null) {
+            return $openSession;
+        }
+
+        // 2. Otherwise return today's record (e.g. already checked out, or izin/sakit/alpha)
         /** @var Absensi|null $absensi */
         $absensi = $this->newQuery()
             ->where('penempatan_pkl_id', $penempatanPklId)
-            ->whereDate('tanggal', Carbon::today(config('app.timezone'))->toDateString())
+            ->whereDate('tanggal', $today)
             ->first();
 
         return $absensi;
@@ -121,10 +144,34 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
      */
     public function lockTodayByPenempatan(int $penempatanPklId): ?Absensi
     {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $today = Carbon::today($timezone)->toDateString();
+        $yesterday = Carbon::yesterday($timezone)->toDateString();
+
+        // 1. Lock an open active session from today or yesterday (supports overnight check-out past 00:00)
+        /** @var Absensi|null $openSession */
+        $openSession = $this->newQuery()
+            ->where('penempatan_pkl_id', $penempatanPklId)
+            ->where(function ($q) use ($today, $yesterday): void {
+                $q->whereDate('tanggal', $today)
+                    ->orWhereDate('tanggal', $yesterday);
+            })
+            ->whereNotNull('jam_masuk')
+            ->whereNull('jam_keluar')
+            ->orderByDesc('tanggal')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->first();
+
+        if ($openSession !== null) {
+            return $openSession;
+        }
+
+        // 2. Fall back to locking today's record so duplicate check-out errors are accurate
         /** @var Absensi|null $absensi */
         $absensi = $this->newQuery()
             ->where('penempatan_pkl_id', $penempatanPklId)
-            ->whereDate('tanggal', Carbon::today(config('app.timezone'))->toDateString())
+            ->whereDate('tanggal', $today)
             ->lockForUpdate()
             ->first();
 

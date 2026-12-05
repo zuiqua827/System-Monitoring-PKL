@@ -59,5 +59,36 @@ enum AbsensiStatus: string
     {
         return array_map(fn (self $status) => $status->value, self::cases());
     }
-}
 
+    /**
+     * Resolve consistent display label and Tailwind badge classes across Siswa, DUDI, and Admin dashboards.
+     *
+     * @return array{label: string, badge_color: string}
+     */
+    public static function resolveDisplayBadge(?string $status, ?string $keterangan = null): array
+    {
+        $enum = $status !== null ? self::tryFrom($status) : null;
+
+        if ($enum === self::TERLAMBAT && $keterangan === 'Sangat Terlambat') {
+            return [
+                'label' => 'Sangat Terlambat',
+                'badge_color' => 'bg-red-100 text-red-800',
+            ];
+        }
+
+        if ($enum === null) {
+            return [
+                'label' => $status !== null && $status !== '' ? ucfirst($status) : '-',
+                'badge_color' => 'bg-slate-100 text-slate-800',
+            ];
+        }
+
+        return match ($enum) {
+            self::HADIR => ['label' => $enum->label(), 'badge_color' => 'bg-emerald-100 text-emerald-800'],
+            self::TERLAMBAT => ['label' => $enum->label(), 'badge_color' => 'bg-amber-100 text-amber-800'],
+            self::IZIN => ['label' => $enum->label(), 'badge_color' => 'bg-blue-100 text-blue-800'],
+            self::SAKIT => ['label' => $enum->label(), 'badge_color' => 'bg-orange-100 text-orange-800'],
+            self::ALPHA => ['label' => $enum->label(), 'badge_color' => 'bg-red-100 text-red-800'],
+        };
+    }
+}

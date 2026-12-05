@@ -217,13 +217,18 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $waktuPresensi = Carbon::now($timezone);
 
         // Quick pre-check before processing GPS/photo
-        $existing = $this->absensiRepository->findByPenempatanAndTanggal(
+        $existingToday = $this->absensiRepository->findByPenempatanAndTanggal(
             $penempatanPklId,
             $waktuPresensi->toDateString(),
         );
 
-        if ($existing !== null) {
+        if ($existingToday !== null) {
             throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
+        }
+
+        $openSession = $this->absensiRepository->findTodayByPenempatan($penempatanPklId);
+        if ($openSession !== null && $openSession->jam_masuk !== null && $openSession->jam_keluar === null) {
+            throw new \RuntimeException('Anda masih memiliki sesi presensi aktif yang belum Check Out. Silakan lakukan Check Out terlebih dahulu.');
         }
 
         // Validate GPS radius against DUDI location
@@ -260,7 +265,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             $batasTerlambatRef = $activeShift->getEffectiveBatasTerlambat();
             $batasSangatTerlambatRef = $activeShift->getEffectiveBatasSangatTerlambat();
         } else {
-            $jamMasukRef = $dudi->jam_masuk;
+            $jamMasukRef = $dudi->jam_masuk ?? '08:00:00';
             $batasTerlambatRef = $dudi->getEffectiveBatasTerlambat();
             $batasSangatTerlambatRef = $dudi->getEffectiveBatasSangatTerlambat();
         }
@@ -865,12 +870,12 @@ class AbsensiService extends Service implements AbsensiServiceInterface
     }
 
     /**
-     * Determine check-in status (hadir/terlambat) and keterangan ('Sangat Terlambat' or null).
+     * Centralized check-in attendance status calculation (SRS FR-06).
      *
-     * Rules:
-     * - waktuPresensi <= jamMasuk -> Hadir (Tepat Waktu)
+     * Rules (based on active shift or regular DUDI schedule):
+     * - waktuPresensi <= batasTerlambat (jam_masuk + toleransi_menit) -> Hadir (Tepat Waktu)
      * - waktuPresensi >= batasSangatTerlambat -> Terlambat (Sangat Terlambat)
-     * - jamMasuk < waktuPresensi < batasSangatTerlambat -> Terlambat (Terlambat)
+     * - batasTerlambat < waktuPresensi < batasSangatTerlambat -> Terlambat
      */
     public function determineCheckInStatus(
         CarbonInterface $waktuPresensi,
@@ -878,10 +883,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         ?string $batasTerlambatStr = null,
         ?string $batasSangatTerlambatStr = null
     ): array {
-        $timezone = config('app.timezone');
-        $jamMasuk = $jamMasukDudi instanceof \DateTimeInterface
-            ? $jamMasukDudi->format('H:i:s')
-            : Carbon::parse((string) $jamMasukDudi, $timezone)->format('H:i:s');
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $jamMasukRaw = ($jamMasukDudi === null || $jamMasukDudi === '') ? '08:00:00' : $jamMasukDudi;
+        $jamMasuk = $jamMasukRaw instanceof \DateTimeInterface
+            ? $jamMasukRaw->format('H:i:s')
+            : Carbon::parse((string) $jamMasukRaw, $timezone)->format('H:i:s');
 
         $jamMasukCarbon = Carbon::createFromFormat(
             'Y-m-d H:i:s',
@@ -889,29 +895,42 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             $timezone,
         );
 
+        // Compute tolerance cutoff (jam_masuk + toleransi_menit / batas_terlambat)
+        $batasTerlambatCarbon = $jamMasukCarbon->copy();
+        if ($batasTerlambatStr !== null && trim($batasTerlambatStr) !== '') {
+            $parsedBatas = Carbon::createFromFormat(
+                'Y-m-d H:i:s',
+                $waktuPresensi->toDateString() . ' ' . Carbon::parse($batasTerlambatStr, $timezone)->format('H:i:s'),
+                $timezone,
+            );
+            if ($parsedBatas !== false && $parsedBatas->gte($jamMasukCarbon)) {
+                $batasTerlambatCarbon = $parsedBatas;
+            }
+        }
+
         $batasSangatTerlambatStr = $batasSangatTerlambatStr ?: '09:00:00';
         $batasSangatTerlambatCarbon = Carbon::createFromFormat(
             'Y-m-d H:i:s',
-            $waktuPresensi->toDateString() . ' ' . $batasSangatTerlambatStr,
+            $waktuPresensi->toDateString() . ' ' . Carbon::parse($batasSangatTerlambatStr, $timezone)->format('H:i:s'),
             $timezone,
         );
 
-        // Safeguard if batas_sangat_terlambat is set earlier than or equal to jam_masuk
-        if ($batasSangatTerlambatCarbon->lte($jamMasukCarbon)) {
+        // Safeguard if batas_sangat_terlambat is set earlier than or equal to batasTerlambat
+        if ($batasSangatTerlambatCarbon->lte($batasTerlambatCarbon)) {
             $batasSangatTerlambatCarbon = $jamMasukCarbon->copy()->addMinutes(60);
         }
 
-        // 1. Tepat Waktu: jika check_in_time <= jam_masuk
-        if ($waktuPresensi->lte($jamMasukCarbon)) {
+        // 1. Hadir (Tepat Waktu): check_in_time <= jam_masuk + toleransi_menit
+        if ($waktuPresensi->lte($batasTerlambatCarbon)) {
             return [AbsensiStatus::HADIR->value, null];
         }
 
-        // 2. Sangat Terlambat: jika check_in_time >= batas_sangat_terlambat
+        // 2. Sangat Terlambat: check_in_time >= batas_sangat_terlambat
         if ($waktuPresensi->gte($batasSangatTerlambatCarbon)) {
             return [AbsensiStatus::TERLAMBAT->value, self::SANGAT_TERLAMBAT];
         }
 
-        // 3. Terlambat: jika setelah jam masuk dan sebelum batas_sangat_terlambat
+        // 3. Terlambat: setelah batas toleransi dan sebelum batas_sangat_terlambat
         return [AbsensiStatus::TERLAMBAT->value, null];
     }
 
@@ -938,12 +957,13 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ];
         }
 
-        $timezone = config('app.timezone');
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $date = $dateString ?? $waktuCheckOut->toDateString();
 
-        $jamPulang = $jamPulangDudi instanceof \DateTimeInterface
-            ? $jamPulangDudi->format('H:i:s')
-            : Carbon::parse((string) $jamPulangDudi, $timezone)->format('H:i:s');
+        $jamPulangRaw = ($jamPulangDudi === null || trim((string) $jamPulangDudi) === '') ? '16:00:00' : $jamPulangDudi;
+        $jamPulang = $jamPulangRaw instanceof \DateTimeInterface
+            ? $jamPulangRaw->format('H:i:s')
+            : Carbon::parse((string) $jamPulangRaw, $timezone)->format('H:i:s');
 
         $jamPulangCarbon = Carbon::createFromFormat(
             'Y-m-d H:i:s',

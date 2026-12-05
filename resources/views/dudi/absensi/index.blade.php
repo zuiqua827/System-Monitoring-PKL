@@ -95,17 +95,10 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ? \Carbon\Carbon::parse($absensi->jam_keluar)->format('H:i') : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
-                                        $statusColors = [
-                                            'hadir' => 'bg-emerald-100 text-emerald-800',
-                                            'izin' => 'bg-blue-100 text-blue-800',
-                                            'sakit' => 'bg-amber-100 text-amber-800',
-                                            'alpha' => 'bg-red-100 text-red-800',
-                                            'terlambat' => 'bg-orange-100 text-orange-800',
-                                        ];
-                                        $color = $statusColors[$absensi->status] ?? 'bg-slate-100 text-slate-800';
+                                        $badge = \App\Enums\AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
                                     @endphp
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $color }}">
-                                        {{ ucfirst($absensi->status) }}
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                        {{ $badge['label'] }}
                                     </span>
                                 </td>
                                 <td class="px-4 py-3.5">

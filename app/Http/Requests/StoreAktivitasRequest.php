@@ -53,7 +53,7 @@ class StoreAktivitasRequest extends FormRequest
             'hasil' => ['nullable', 'string'],
             'kendala' => ['nullable', 'string'],
             'solusi' => ['nullable', 'string'],
-            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:2048'],
+            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
         ];
     }
 
@@ -86,9 +86,9 @@ class StoreAktivitasRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'foto_kegiatan.image' => 'Foto kegiatan harus berupa gambar.',
-            'foto_kegiatan.mimes' => 'Foto kegiatan harus berformat jpeg, jpg, atau png.',
-            'foto_kegiatan.max' => 'Foto kegiatan maksimal 2 MB.',
+            'foto_kegiatan.image' => 'Foto kegiatan harus berupa file gambar yang valid.',
+            'foto_kegiatan.mimes' => 'Format foto kegiatan harus JPEG, JPG, PNG, atau WEBP.',
+            'foto_kegiatan.max' => 'Ukuran foto kegiatan maksimal 8 MB.',
             'tanggal.after_or_equal' => 'Tanggal pengisian kegiatan maksimal mundur ' . max(0, (int) config('pkl.aktivitas.max_backdate_days', 2)) . ' hari dari hari ini.',
             'tanggal.before_or_equal' => 'Tanggal kegiatan tidak boleh melebihi hari ini.',
             'alasan_terlambat.required' => 'Alasan keterlambatan wajib diisi untuk pengisian kegiatan di luar hari ini.',

@@ -62,34 +62,41 @@ class AktivitasService extends Service implements AktivitasServiceInterface
      */
     public function store(array $data): Aktivitas
     {
-        /** @var Aktivitas $aktivitas */
-        $aktivitas = $this->transaction(function () use ($data): Model {
-            // Handle photo upload
-            $fotoPath = null;
-            if (isset($data['foto_kegiatan']) && $data['foto_kegiatan'] instanceof \Illuminate\Http\UploadedFile) {
-                $fotoPath = $data['foto_kegiatan']->store('aktivitas', 'public');
+        $fotoPath = null;
+        if (isset($data['foto_kegiatan']) && $data['foto_kegiatan'] instanceof \Illuminate\Http\UploadedFile) {
+            $fotoPath = $data['foto_kegiatan']->store('aktivitas', 'public');
+        }
+
+        try {
+            /** @var Aktivitas $aktivitas */
+            $aktivitas = $this->transaction(function () use ($data, $fotoPath): Model {
+                $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+                $tanggalAktivitas = \Illuminate\Support\Carbon::parse($data['tanggal'], $timezone);
+                $terlambatDiisi = $tanggalAktivitas->lt(\Illuminate\Support\Carbon::today($timezone));
+
+                return $this->aktivitasRepository->create([
+                    'penempatan_pkl_id' => $data['penempatan_pkl_id'],
+                    'tanggal' => $data['tanggal'],
+                    'jam_mulai' => $data['jam_mulai'] ?? null,
+                    'jam_selesai' => $data['jam_selesai'] ?? null,
+                    'judul' => $data['judul'],
+                    'deskripsi' => $data['deskripsi'] ?? '',
+                    'hasil' => $data['hasil'] ?? null,
+                    'kendala' => $data['kendala'] ?? null,
+                    'solusi' => $data['solusi'] ?? null,
+                    'foto_kegiatan' => $fotoPath,
+                    'status' => AktivitasStatus::DRAFT->value,
+                    'terlambat_diisi' => $terlambatDiisi,
+                    'alasan_terlambat' => $terlambatDiisi ? ($data['alasan_terlambat'] ?? null) : null,
+                ]);
+            });
+        } catch (\Throwable $e) {
+            if ($fotoPath !== null) {
+                Storage::disk('public')->delete($fotoPath);
             }
 
-            $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
-            $tanggalAktivitas = \Illuminate\Support\Carbon::parse($data['tanggal'], $timezone);
-            $terlambatDiisi = $tanggalAktivitas->lt(\Illuminate\Support\Carbon::today($timezone));
-
-            return $this->aktivitasRepository->create([
-                'penempatan_pkl_id' => $data['penempatan_pkl_id'],
-                'tanggal' => $data['tanggal'],
-                'jam_mulai' => $data['jam_mulai'] ?? null,
-                'jam_selesai' => $data['jam_selesai'] ?? null,
-                'judul' => $data['judul'],
-                'deskripsi' => $data['deskripsi'] ?? '',
-                'hasil' => $data['hasil'] ?? null,
-                'kendala' => $data['kendala'] ?? null,
-                'solusi' => $data['solusi'] ?? null,
-                'foto_kegiatan' => $fotoPath,
-                'status' => AktivitasStatus::DRAFT->value,
-                'terlambat_diisi' => $terlambatDiisi,
-                'alasan_terlambat' => $terlambatDiisi ? ($data['alasan_terlambat'] ?? null) : null,
-            ]);
-        });
+            throw $e;
+        }
 
         return $aktivitas;
     }
@@ -99,31 +106,46 @@ class AktivitasService extends Service implements AktivitasServiceInterface
      */
     public function update(Aktivitas $aktivitas, array $data): Aktivitas
     {
-        /** @var Aktivitas $updated */
-        $updated = $this->transaction(function () use ($aktivitas, $data): Model {
-            $updateData = [
-                'tanggal' => $data['tanggal'] ?? $aktivitas->tanggal,
-                'jam_mulai' => $data['jam_mulai'] ?? null,
-                'jam_selesai' => $data['jam_selesai'] ?? null,
-                'judul' => $data['judul'],
-                'deskripsi' => $data['deskripsi'] ?? '',
-                'hasil' => $data['hasil'] ?? null,
-                'kendala' => $data['kendala'] ?? null,
-                'solusi' => $data['solusi'] ?? null,
-                'alasan_terlambat' => $data['alasan_terlambat'] ?? $aktivitas->alasan_terlambat,
-            ];
+        $oldFotoPath = $aktivitas->foto_kegiatan;
+        $newFotoPath = null;
 
-            // Handle photo upload (replace existing)
-            if (isset($data['foto_kegiatan']) && $data['foto_kegiatan'] instanceof \Illuminate\Http\UploadedFile) {
-                // Delete old photo
-                if ($aktivitas->foto_kegiatan) {
-                    Storage::disk('public')->delete($aktivitas->foto_kegiatan);
+        if (isset($data['foto_kegiatan']) && $data['foto_kegiatan'] instanceof \Illuminate\Http\UploadedFile) {
+            $newFotoPath = $data['foto_kegiatan']->store('aktivitas', 'public');
+        }
+
+        try {
+            /** @var Aktivitas $updated */
+            $updated = $this->transaction(function () use ($aktivitas, $data, $newFotoPath): Model {
+                $updateData = [
+                    'tanggal' => $data['tanggal'] ?? $aktivitas->tanggal,
+                    'jam_mulai' => $data['jam_mulai'] ?? null,
+                    'jam_selesai' => $data['jam_selesai'] ?? null,
+                    'judul' => $data['judul'],
+                    'deskripsi' => $data['deskripsi'] ?? '',
+                    'hasil' => $data['hasil'] ?? null,
+                    'kendala' => $data['kendala'] ?? null,
+                    'solusi' => $data['solusi'] ?? null,
+                    'alasan_terlambat' => $data['alasan_terlambat'] ?? $aktivitas->alasan_terlambat,
+                ];
+
+                if ($newFotoPath !== null) {
+                    $updateData['foto_kegiatan'] = $newFotoPath;
                 }
-                $updateData['foto_kegiatan'] = $data['foto_kegiatan']->store('aktivitas', 'public');
+
+                return $this->aktivitasRepository->update($aktivitas, $updateData);
+            });
+        } catch (\Throwable $e) {
+            if ($newFotoPath !== null) {
+                Storage::disk('public')->delete($newFotoPath);
             }
 
-            return $this->aktivitasRepository->update($aktivitas, $updateData);
-        });
+            throw $e;
+        }
+
+        // Delete old photo only after DB transaction commits successfully
+        if ($newFotoPath !== null && $oldFotoPath) {
+            Storage::disk('public')->delete($oldFotoPath);
+        }
 
         return $updated;
     }

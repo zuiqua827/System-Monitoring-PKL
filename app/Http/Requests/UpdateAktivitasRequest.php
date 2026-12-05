@@ -40,7 +40,7 @@ class UpdateAktivitasRequest extends FormRequest
             'kendala' => ['nullable', 'string'],
             'solusi' => ['nullable', 'string'],
             'alasan_terlambat' => ['nullable', 'string', 'max:1000'],
-            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:2048'],
+            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
         ];
     }
 
@@ -72,9 +72,9 @@ class UpdateAktivitasRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'foto_kegiatan.image' => 'Foto kegiatan harus berupa gambar.',
-            'foto_kegiatan.mimes' => 'Foto kegiatan harus berformat jpeg, jpg, atau png.',
-            'foto_kegiatan.max' => 'Foto kegiatan maksimal 2 MB.',
+            'foto_kegiatan.image' => 'Foto kegiatan harus berupa file gambar yang valid.',
+            'foto_kegiatan.mimes' => 'Format foto kegiatan harus JPEG, JPG, PNG, atau WEBP.',
+            'foto_kegiatan.max' => 'Ukuran foto kegiatan maksimal 8 MB.',
         ];
     }
 }

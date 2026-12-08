@@ -10,6 +10,11 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 interface PengajuanKetidakhadiranServiceInterface
 {
     /**
+     * Find a pengajuan ketidakhadiran or fail.
+     */
+    public function findOrFail(int $id): PengajuanKetidakhadiran;
+
+    /**
      * Get paginated pengajuan by siswa ID.
      */
     public function getSiswaPengajuanPaginated(int $siswaId, array $filters = []): LengthAwarePaginator;
@@ -29,4 +34,9 @@ interface PengajuanKetidakhadiranServiceInterface
      * Process (approve/reject) an existing pengajuan.
      */
     public function process(PengajuanKetidakhadiran $pengajuan, string $status, ?string $catatan, int $validatorId): PengajuanKetidakhadiran;
+
+    /**
+     * Cancel a pending pengajuan initiated by siswa.
+     */
+    public function cancelBySiswa(PengajuanKetidakhadiran $pengajuan): bool;
 }

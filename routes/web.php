@@ -351,6 +351,7 @@ Route::middleware(['auth', 'verified', 'role:Siswa'])->prefix('siswa')->name('si
     // Pengajuan Ketidakhadiran
     Route::get('/ketidakhadiran', [\App\Http\Controllers\Siswa\PengajuanKetidakhadiranController::class, 'index'])->name('ketidakhadiran.index');
     Route::post('/ketidakhadiran', [\App\Http\Controllers\Siswa\PengajuanKetidakhadiranController::class, 'store'])->name('ketidakhadiran.store');
+    Route::delete('/ketidakhadiran/{id}', [\App\Http\Controllers\Siswa\PengajuanKetidakhadiranController::class, 'destroy'])->name('ketidakhadiran.destroy');
 
     // Penilaian Siswa
     Route::get('/penilaian', [SiswaPenilaianController::class, 'index'])->name('penilaian.index');

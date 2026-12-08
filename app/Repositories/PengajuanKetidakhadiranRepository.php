@@ -8,6 +8,7 @@ use App\Models\PengajuanKetidakhadiran;
 use App\Repositories\Interfaces\PengajuanKetidakhadiranRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 
 /**
  * @extends EloquentRepository<PengajuanKetidakhadiran>
@@ -30,16 +31,24 @@ class PengajuanKetidakhadiranRepository extends EloquentRepository implements Pe
         int $perPage = 15
     ): LengthAwarePaginator {
         $query = $this->model->newQuery()
-            ->with(['penempatanPKL.dudi'])
+            ->with(['penempatanPKL.dudi', 'validator'])
             ->whereHas('penempatanPKL', function (Builder $query) use ($siswaId) {
                 $query->where('siswa_id', $siswaId);
             });
 
-        if ($status !== null) {
+        $allowedStatuses = ['menunggu', 'disetujui', 'ditolak'];
+        if ($status !== null && in_array($status, $allowedStatuses, true)) {
             $query->where('status', $status);
         }
 
-        return $query->orderBy($sortBy, $sortDirection)->paginate($perPage);
+        $allowedSorts = ['tanggal', 'jenis', 'status', 'created_at'];
+        $safeSortBy = in_array($sortBy, $allowedSorts, true) ? $sortBy : 'tanggal';
+        $safeDirection = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
+
+        return $query
+            ->orderBy($safeSortBy, $safeDirection)
+            ->orderByDesc('id')
+            ->paginate(min(max($perPage, 1), 100));
     }
 
     /**
@@ -53,16 +62,24 @@ class PengajuanKetidakhadiranRepository extends EloquentRepository implements Pe
         int $perPage = 15
     ): LengthAwarePaginator {
         $query = $this->model->newQuery()
-            ->with(['penempatanPKL.siswa'])
+            ->with(['penempatanPKL.siswa', 'validator'])
             ->whereHas('penempatanPKL', function (Builder $query) use ($dudiId) {
                 $query->where('dudi_id', $dudiId);
             });
 
-        if ($status !== null) {
+        $allowedStatuses = ['menunggu', 'disetujui', 'ditolak'];
+        if ($status !== null && in_array($status, $allowedStatuses, true)) {
             $query->where('status', $status);
         }
 
-        return $query->orderBy($sortBy, $sortDirection)->paginate($perPage);
+        $allowedSorts = ['tanggal', 'jenis', 'status', 'created_at'];
+        $safeSortBy = in_array($sortBy, $allowedSorts, true) ? $sortBy : 'tanggal';
+        $safeDirection = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
+
+        return $query
+            ->orderBy($safeSortBy, $safeDirection)
+            ->orderByDesc('id')
+            ->paginate(min(max($perPage, 1), 100));
     }
 
     /**
@@ -72,7 +89,25 @@ class PengajuanKetidakhadiranRepository extends EloquentRepository implements Pe
     {
         return $this->model->newQuery()
             ->where('penempatan_pkl_id', $penempatanPklId)
-            ->where('tanggal', $tanggal)
+            ->whereDate('tanggal', $tanggal)
+            ->whereIn('status', ['menunggu', 'disetujui'])
             ->exists();
+    }
+
+    /**
+     * Restore a soft-deleted pengajuan model.
+     */
+    public function restore(Model $model): bool
+    {
+        /** @var PengajuanKetidakhadiran $model */
+        return (bool) $model->restore();
+    }
+
+    /**
+     * Permanently delete a pengajuan model.
+     */
+    public function forceDelete(Model $model): bool
+    {
+        return (bool) $model->forceDelete();
     }
 }

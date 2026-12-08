@@ -22,9 +22,32 @@
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Detail Pengajuan</h1>
         </div>
 
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-card-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-card-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800 shadow-card-sm">
+                <p class="font-bold">Gagal memproses pengajuan:</p>
+                <ul class="mt-1.5 list-disc space-y-1 pl-5 text-xs sm:text-sm">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card-sm">
             <div class="border-b border-slate-100 bg-slate-50 px-6 py-5">
-                <div class="flex flex-col sm:flex-row gap-4 sm: sm:">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h3 class="text-base font-bold text-slate-900">{{ $pengajuan->penempatanPKL->siswa->nama }}</h3>
                         <p class="text-sm text-slate-500">NIS: {{ $pengajuan->penempatanPKL->siswa->nis }}</p>

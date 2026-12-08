@@ -223,7 +223,19 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         );
 
         if ($existingToday !== null) {
+            if (in_array($existingToday->status, [AbsensiStatus::IZIN->value, AbsensiStatus::SAKIT->value], true)) {
+                throw new \RuntimeException('Anda tercatat ' . ucfirst($existingToday->status) . ' hari ini sehingga tidak perlu melakukan Check In.');
+            }
             throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
+        }
+
+        $hasApprovedLeaveToday = \App\Models\PengajuanKetidakhadiran::where('penempatan_pkl_id', $penempatanPklId)
+            ->whereDate('tanggal', $waktuPresensi->toDateString())
+            ->where('status', 'disetujui')
+            ->first();
+
+        if ($hasApprovedLeaveToday !== null) {
+            throw new \RuntimeException('Pengajuan ' . ucfirst((string) $hasApprovedLeaveToday->jenis) . ' Anda hari ini sudah disetujui sehingga tidak dapat melakukan Check In.');
         }
 
         $openSession = $this->absensiRepository->findTodayByPenempatan($penempatanPklId);
@@ -295,6 +307,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     ->first();
 
                 if ($lockedExisting !== null) {
+                    if (in_array($lockedExisting->status, [AbsensiStatus::IZIN->value, AbsensiStatus::SAKIT->value], true)) {
+                        throw new \RuntimeException('Anda tercatat ' . ucfirst($lockedExisting->status) . ' hari ini sehingga tidak perlu melakukan Check In.');
+                    }
                     throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
                 }
 
@@ -1806,7 +1821,13 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     'pengajuan' => null,
                     'is_virtual' => false,
                 ];
-            } elseif ($ab->status === AbsensiStatus::ALPHA->value) {
+            } elseif ($ab->status === AbsensiStatus::ALPHA->value || strtolower((string) $ab->status) === 'alfa') {
+                // Approved ketidakhadiran (Izin/Sakit) ALWAYS takes precedence over stale alpha/alfa rows
+                // (e.g. when MarkAlfaAbsensi created an alpha row before DUDI approved a late leave request).
+                if ($pengajuan->has($dateStr)) {
+                    continue;
+                }
+
                 $alphaList[] = $ab;
                 if (!in_array($dateStr, $bolosDates, true)) {
                     $bolosDates[] = $dateStr;
@@ -2191,8 +2212,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
             $studentDateRecords = [];
 
-            // 1. Physical records
+            // 1. Physical records (exclude stale alpha rows if an approved leave exists for that date)
             foreach ($pPhysical as $dStr => $ab) {
+                if (($ab->status === AbsensiStatus::ALPHA->value || strtolower((string) $ab->status) === 'alfa') && $pLeaves->has($dStr)) {
+                    continue;
+                }
                 $ab->setRelation('penempatanPKL', $penempatan);
                 $studentDateRecords[$dStr] = $ab;
             }

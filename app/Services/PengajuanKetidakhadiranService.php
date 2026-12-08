@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\StatusValidasi;
 use App\Models\Absensi;
 use App\Models\PengajuanKetidakhadiran;
 use App\Repositories\Interfaces\AbsensiRepositoryInterface;
@@ -12,6 +13,8 @@ use App\Services\Interfaces\PengajuanKetidakhadiranServiceInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -86,21 +89,86 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
      */
     public function storePengajuan(array $data): PengajuanKetidakhadiran
     {
-        if ($this->pengajuanRepository->existsForDate((int) $data['penempatan_pkl_id'], $data['tanggal'])) {
-            throw new RuntimeException('Anda sudah membuat pengajuan untuk tanggal tersebut.');
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $penempatanId = (int) $data['penempatan_pkl_id'];
+        $tanggalStr = Carbon::parse((string) $data['tanggal'], $timezone)->toDateString();
+
+        $alreadyCheckedIn = Absensi::query()
+            ->where('penempatan_pkl_id', $penempatanId)
+            ->whereDate('tanggal', $tanggalStr)
+            ->whereNotNull('jam_masuk')
+            ->where('status_validasi', '!=', StatusValidasi::DITOLAK->value)
+            ->exists();
+
+        if ($alreadyCheckedIn) {
+            throw new RuntimeException('Anda sudah melakukan Check In pada tanggal tersebut, sehingga tidak dapat mengajukan ketidakhadiran.');
         }
 
+        $oldLampiranToDelete = null;
+
         /** @var PengajuanKetidakhadiran $pengajuan */
-        $pengajuan = $this->transaction(function () use ($data): Model {
+        $pengajuan = $this->transaction(function () use ($data, $penempatanId, $tanggalStr, &$oldLampiranToDelete): Model {
+            /** @var PengajuanKetidakhadiran|null $existing */
+            $existing = PengajuanKetidakhadiran::withTrashed()
+                ->where('penempatan_pkl_id', $penempatanId)
+                ->whereDate('tanggal', $tanggalStr)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                if (!$existing->trashed() && in_array($existing->status, ['menunggu', 'disetujui'], true)) {
+                    $label = $existing->status === 'disetujui'
+                        ? 'sudah disetujui'
+                        : 'sedang menunggu persetujuan DUDI';
+                    throw new RuntimeException("Anda sudah memiliki pengajuan yang {$label} untuk tanggal tersebut.");
+                }
+
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
+
+                $newLampiran = $data['lampiran'] ?? null;
+                if ($newLampiran !== null && $existing->lampiran && $existing->lampiran !== $newLampiran) {
+                    $oldLampiranToDelete = $existing->lampiran;
+                }
+
+                return $this->pengajuanRepository->update($existing, [
+                    'jenis' => $data['jenis'],
+                    'alasan' => trim((string) $data['alasan']),
+                    'lampiran' => $newLampiran ?? $existing->lampiran,
+                    'status' => 'menunggu',
+                    'validated_by' => null,
+                    'validated_at' => null,
+                    'catatan_validasi' => null,
+                ]);
+            }
+
             return $this->pengajuanRepository->create([
-                'penempatan_pkl_id' => $data['penempatan_pkl_id'],
-                'tanggal' => $data['tanggal'],
+                'penempatan_pkl_id' => $penempatanId,
+                'tanggal' => $tanggalStr,
                 'jenis' => $data['jenis'],
-                'alasan' => $data['alasan'],
+                'alasan' => trim((string) $data['alasan']),
                 'lampiran' => $data['lampiran'] ?? null,
                 'status' => 'menunggu',
             ]);
         });
+
+        if ($oldLampiranToDelete !== null) {
+            Storage::disk('public')->delete($oldLampiranToDelete);
+        }
+
+        try {
+            $pengajuan->loadMissing(['penempatanPKL.siswa', 'penempatanPKL.dudi']);
+            app(PklNotificationService::class)->notifyDudiMentors(
+                $pengajuan->penempatanPKL?->dudi,
+                'Pengajuan Ketidakhadiran Baru',
+                'Siswa ' . ($pengajuan->penempatanPKL?->siswa?->nama ?? '-') . ' mengajukan ' . ucfirst((string) $pengajuan->jenis) . ' untuk tanggal ' . $pengajuan->tanggal->format('d/m/Y') . '.',
+                'info',
+                ['jenis' => 'ketidakhadiran_baru', 'pengajuan_id' => $pengajuan->id],
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Notifikasi pengajuan ketidakhadiran gagal dikirim: ' . $e->getMessage());
+        }
 
         return $pengajuan;
     }
@@ -110,45 +178,128 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
      */
     public function process(PengajuanKetidakhadiran $pengajuan, string $status, ?string $catatan, int $validatorId): PengajuanKetidakhadiran
     {
-        if ($pengajuan->status !== 'menunggu') {
-            throw new RuntimeException('Pengajuan ini sudah diproses.');
-        }
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
 
         /** @var PengajuanKetidakhadiran $updated */
-        $updated = $this->transaction(function () use ($pengajuan, $status, $catatan, $validatorId): Model {
-            $pengajuan = $this->pengajuanRepository->update($pengajuan, [
+        $updated = $this->transaction(function () use ($pengajuan, $status, $catatan, $validatorId, $timezone): Model {
+            /** @var PengajuanKetidakhadiran|null $locked */
+            $locked = PengajuanKetidakhadiran::query()
+                ->whereKey($pengajuan->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                throw new ModelNotFoundException('Pengajuan tidak ditemukan.');
+            }
+
+            if ($locked->status !== 'menunggu') {
+                throw new RuntimeException('Pengajuan ini sudah diproses.');
+            }
+
+            $processed = $this->pengajuanRepository->update($locked, [
                 'status' => $status,
                 'catatan_validasi' => $catatan,
                 'validated_by' => $validatorId,
-                'validated_at' => now(),
+                'validated_at' => Carbon::now($timezone),
             ]);
 
-            // Jika disetujui, buat/update record di tabel absensi
+            // Jika disetujui, sinkronkan record ke tabel absensi dengan status_validasi DISETUJUI
             if ($status === 'disetujui') {
-                $existingAbsensi = $this->absensiRepository->findByPenempatanAndTanggal(
-                    (int) $pengajuan->penempatan_pkl_id,
-                    $pengajuan->tanggal
-                );
+                $tanggalStr = $processed->tanggal->format('Y-m-d');
 
-                if ($existingAbsensi) {
-                    $this->absensiRepository->update($existingAbsensi, [
-                        'status' => $pengajuan->jenis,
-                        'keterangan' => 'Disetujui dari pengajuan ' . $pengajuan->jenis . ': ' . $pengajuan->alasan,
-                    ]);
+                /** @var Absensi|null $existingAbsensi */
+                $existingAbsensi = Absensi::withTrashed()
+                    ->where('penempatan_pkl_id', (int) $processed->penempatan_pkl_id)
+                    ->whereDate('tanggal', $tanggalStr)
+                    ->lockForUpdate()
+                    ->first();
+
+                $payload = [
+                    'status' => $processed->jenis,
+                    'jam_masuk' => null,
+                    'jam_keluar' => null,
+                    'lupa_checkout' => false,
+                    'status_validasi' => StatusValidasi::DISETUJUI->value,
+                    'validated_by' => $validatorId,
+                    'validated_at' => Carbon::now($timezone),
+                    'catatan_validasi' => $catatan,
+                    'keterangan' => 'Disetujui dari pengajuan ' . $processed->jenis . ': ' . $processed->alasan,
+                ];
+
+                if ($existingAbsensi !== null) {
+                    if ($existingAbsensi->trashed()) {
+                        $existingAbsensi->restore();
+                    } elseif ($existingAbsensi->jam_masuk !== null && $existingAbsensi->status_validasi !== StatusValidasi::DITOLAK->value) {
+                        throw new RuntimeException('Siswa sudah memiliki presensi masuk (Check In) pada tanggal tersebut sehingga pengajuan tidak dapat disetujui.');
+                    }
+
+                    $this->absensiRepository->update($existingAbsensi, $payload);
                 } else {
-                    $this->absensiRepository->create([
-                        'penempatan_pkl_id' => $pengajuan->penempatan_pkl_id,
-                        'tanggal' => $pengajuan->tanggal,
-                        'status' => $pengajuan->jenis,
-                        'keterangan' => 'Disetujui dari pengajuan ' . $pengajuan->jenis . ': ' . $pengajuan->alasan,
-                    ]);
+                    $this->absensiRepository->create(array_merge($payload, [
+                        'penempatan_pkl_id' => $processed->penempatan_pkl_id,
+                        'tanggal' => $tanggalStr,
+                    ]));
                 }
             }
 
-            return $pengajuan;
+            return $processed;
         });
 
+        try {
+            $updated->loadMissing(['penempatanPKL.siswa.user']);
+            $siswaUser = $updated->penempatanPKL?->siswa?->user;
+            $statusLabel = $status === 'disetujui' ? 'Disetujui' : 'Ditolak';
+            $pesan = 'Pengajuan ' . ucfirst((string) $updated->jenis) . ' Anda untuk tanggal ' . $updated->tanggal->format('d/m/Y') . " telah {$statusLabel} oleh pembimbing DUDI."
+                . ($catatan ? " Catatan: {$catatan}" : '');
+
+            app(PklNotificationService::class)->notifyUser(
+                $siswaUser,
+                "Pengajuan Ketidakhadiran {$statusLabel}",
+                $pesan,
+                $status === 'disetujui' ? 'success' : 'warning',
+                ['jenis' => 'ketidakhadiran_diproses', 'pengajuan_id' => $updated->id, 'status' => $status],
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Notifikasi hasil ketidakhadiran gagal dikirim: ' . $e->getMessage());
+        }
+
         return $updated;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function cancelBySiswa(PengajuanKetidakhadiran $pengajuan): bool
+    {
+        if ($pengajuan->status !== 'menunggu') {
+            throw new RuntimeException('Hanya pengajuan yang masih Menunggu persetujuan yang dapat dibatalkan.');
+        }
+
+        $lampiranPath = $pengajuan->lampiran;
+
+        $deleted = $this->transaction(function () use ($pengajuan): bool {
+            /** @var PengajuanKetidakhadiran|null $locked */
+            $locked = PengajuanKetidakhadiran::query()
+                ->whereKey($pengajuan->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null) {
+                return false;
+            }
+
+            if ($locked->status !== 'menunggu') {
+                throw new RuntimeException('Hanya pengajuan yang masih Menunggu persetujuan yang dapat dibatalkan.');
+            }
+
+            return $this->pengajuanRepository->forceDelete($locked);
+        });
+
+        if ($deleted && $lampiranPath) {
+            Storage::disk('public')->delete($lampiranPath);
+        }
+
+        return $deleted;
     }
 
     /**

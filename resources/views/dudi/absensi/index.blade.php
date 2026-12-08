@@ -108,11 +108,6 @@
                                     <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $validasiEnum?->badgeClasses() ?? 'bg-slate-100 text-slate-800' }}">
                                         {{ $validasiEnum?->label() ?? 'Menunggu Validasi' }}
                                     </span>
-                                    @if($absensi->di_luar_radius || $absensi->gps_tidak_tersedia || $absensi->foto_mencurigakan)
-                                        <span class="mt-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title="{{ $absensi->catatan_keamanan }}">
-                                            Anomali
-                                        </span>
-                                    @endif
                                 </td>
                                 <td class="px-4 py-3.5">
                                     <div class="flex items-center justify-center gap-1">

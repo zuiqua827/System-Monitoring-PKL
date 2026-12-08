@@ -132,25 +132,6 @@
                                     Divalidasi oleh {{ $absensi->validatedBy?->name ?? 'DUDI' }} pada {{ $absensi->validated_at->translatedFormat('d M Y H:i') }}
                                 </p>
                             @endif
-                            @if($absensi->di_luar_radius || $absensi->gps_tidak_tersedia || $absensi->foto_mencurigakan)
-                                <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-1.5">
-                                    <p class="text-xs font-bold uppercase tracking-wide text-amber-800">Peringatan Anomali</p>
-                                    <div class="flex flex-wrap gap-1.5">
-                                        @if($absensi->di_luar_radius)
-                                            <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Di Luar Radius</span>
-                                        @endif
-                                        @if($absensi->gps_tidak_tersedia)
-                                            <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">GPS Tidak Tersedia</span>
-                                        @endif
-                                        @if($absensi->foto_mencurigakan)
-                                            <span class="inline-flex items-center rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-semibold text-orange-800">Foto Mencurigakan</span>
-                                        @endif
-                                    </div>
-                                    @if($absensi->catatan_keamanan)
-                                        <p class="text-xs text-amber-700">{{ $absensi->catatan_keamanan }}</p>
-                                    @endif
-                                </div>
-                            @endif
                         </div>
 
                         <form action="{{ route('dudi.absensi.verify', $absensi->id) }}" method="POST" class="space-y-4">

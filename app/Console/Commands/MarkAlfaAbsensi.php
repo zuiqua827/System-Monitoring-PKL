@@ -56,12 +56,15 @@ class MarkAlfaAbsensi extends Command
             return 0;
         }
 
-        // 1. Tutup check-out yang menggantung pada tanggal target
+        // 1. Tutup check-out yang menggantung pada tanggal target (lewati shift malam/overnight)
         $hangingAbsensis = Absensi::query()
             ->whereDate('tanggal', $dateFormatted)
             ->whereNotNull('jam_masuk')
             ->whereNull('jam_keluar')
             ->where('lupa_checkout', false)
+            ->whereDoesntHave('shift', function ($q): void {
+                $q->where('is_overnight', true);
+            })
             ->get();
 
         $countLupaCheckout = 0;

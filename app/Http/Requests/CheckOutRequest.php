@@ -13,6 +13,20 @@ class CheckOutRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $merged = [];
+        foreach (['latitude', 'longitude', 'accuracy'] as $field) {
+            if ($this->has($field) && is_string($this->input($field))) {
+                $trimmed = trim((string) $this->input($field));
+                $merged[$field] = $trimmed === '' ? null : str_replace(',', '.', $trimmed);
+            }
+        }
+        if ($merged !== []) {
+            $this->merge($merged);
+        }
+    }
+
     /**
      * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */

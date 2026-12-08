@@ -385,11 +385,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 // time, so the second attempt receives the correct message.
                 $todayAbsensi = $this->absensiRepository->lockTodayByPenempatan($penempatanPklId);
 
-                if ($todayAbsensi === null) {
+                if ($todayAbsensi === null || $todayAbsensi->jam_masuk === null) {
                     throw new \RuntimeException('Silakan lakukan Check In terlebih dahulu.');
                 }
 
-                if ($todayAbsensi->jam_keluar !== null) {
+                if ($todayAbsensi->jam_keluar !== null || $todayAbsensi->lupa_checkout) {
                     throw new \RuntimeException('Anda sudah melakukan Check Out hari ini.');
                 }
 
@@ -578,7 +578,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             throw new \RuntimeException('Hanya kehadiran yang berstatus Ditolak yang dapat dikirim ulang.');
         }
 
-        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $timezone = $this->resolveTimezone();
         $waktuRevisi = Carbon::now($timezone);
         $gpsCheck = $this->validateGpsRadius($absensi->penempatan_pkl_id, $data);
 
@@ -595,14 +595,19 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     $photoResult['catatan'],
                 ]);
 
+                $defaultLokasiMasuk = (!empty($data['latitude']) && !empty($data['longitude']))
+                    ? $data['latitude'] . ', ' . $data['longitude']
+                    : $absensi->lokasi_masuk;
+
                 $updatePayload = [
                     'status_validasi' => StatusValidasi::MENUNGGU_VALIDASI->value,
                     'latitude_masuk' => $data['latitude'] ?? $absensi->latitude_masuk,
                     'longitude_masuk' => $data['longitude'] ?? $absensi->longitude_masuk,
-                    'lokasi_masuk' => $data['lokasi_masuk'] ?? $absensi->lokasi_masuk,
+                    'lokasi_masuk' => !empty($data['lokasi_masuk']) ? $data['lokasi_masuk'] : $defaultLokasiMasuk,
                     'radius' => $gpsCheck['radius'],
                     'jarak' => $gpsCheck['jarak'],
                     'lokasi_valid' => $gpsCheck['lokasi_valid'],
+                    'validasi_lokasi_aktif' => $gpsCheck['validasi_lokasi_aktif'],
                     'di_luar_radius' => $gpsCheck['di_luar_radius'],
                     'gps_tidak_tersedia' => $gpsCheck['gps_tidak_tersedia'],
                     'foto_mencurigakan' => $photoResult['mencurigakan'],
@@ -810,8 +815,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ];
         }
 
-        // Check if within configured geofence radius
-        if ($distance > $allowedRadius) {
+        // Check if within configured geofence radius (with bounded device GPS accuracy tolerance)
+        $reportedAccuracy = isset($data['accuracy']) && is_numeric($data['accuracy'])
+            ? max(0.0, (float) $data['accuracy'])
+            : 0.0;
+        $maxAccuracyBuffer = max(0, (int) config('pkl.absensi.max_accuracy_tolerance_meters', 50));
+        $accuracyBuffer = min($reportedAccuracy, (float) $maxAccuracyBuffer);
+        $effectiveAllowedRadius = $allowedRadius + $accuracyBuffer;
+
+        if ($distance > $effectiveAllowedRadius) {
             $jarakText = number_format($distance, 0, ',', '.');
             if ($enforceRadius) {
                 throw new \RuntimeException(

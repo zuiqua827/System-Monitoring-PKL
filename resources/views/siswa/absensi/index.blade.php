@@ -30,6 +30,29 @@
             </div>
         </div>
 
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-card-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-card-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800 shadow-card-sm">
+                <p class="font-bold">Gagal mengirim presensi:</p>
+                <ul class="mt-1.5 list-disc space-y-1 pl-5 text-xs sm:text-sm">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         {{--
         ==================================================================
         FITUR INTERAKTIF PRESENSI SISWA (KAMERA SELFIE + GPS GEOFENCING)
@@ -68,6 +91,14 @@
                                     <span class="h-2 w-2 rounded-full bg-amber-500"></span>
                                     Belum Presensi Hari Ini
                                 </div>
+                            @elseif($isNonAttendanceToday ?? false)
+                                @php
+                                    $nonAttendanceBadge = AbsensiStatus::resolveDisplayBadge($todayAbsensi->status, $todayAbsensi->keterangan);
+                                @endphp
+                                <span class="inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold {{ $nonAttendanceBadge['badge_color'] }}">
+                                    <span class="h-2 w-2 rounded-full {{ $nonAttendanceBadge['dot_color'] }}"></span>
+                                    Status Hari Ini: {{ $nonAttendanceBadge['label'] }}
+                                </span>
                             @else
                                 {{-- Check In Section --}}
                                 <div class="flex items-center gap-2 rounded-xl bg-slate-50 px-3.5 py-2 border border-slate-200/80 shadow-sm">
@@ -107,10 +138,24 @@
                     </div>
 
                     {{-- Pilih jenis Presensi sebelum membuka kamera --}}
-                    @if($todayAbsensi === null || ($sudahCheckIn && !$sudahCheckOut))
+                    @if(!($isNonAttendanceToday ?? false) && !($isApprovedLockedCheckOut ?? false) && ($todayAbsensi === null || ($sudahCheckIn && !$sudahCheckOut)))
                         <div class="mt-6 border-t border-slate-100 pt-6">
                             <div id="presensi-type-selection" class="rounded-2xl bg-slate-50 p-5">
                                 <h4 class="text-sm font-bold text-slate-700">Pilih Jenis Presensi</h4>
+
+                                @if(!$sudahCheckIn && $penempatanAktif->dudi?->is_shift && $penempatanAktif->dudi?->activeShifts?->isNotEmpty())
+                                    <div class="mt-3 max-w-sm">
+                                        <label for="shift-selector" class="block text-xs font-semibold text-slate-600">Pilih Shift Aktif</label>
+                                        <select id="shift-selector" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500">
+                                            @foreach($penempatanAktif->dudi->activeShifts as $shiftOption)
+                                                <option value="{{ $shiftOption->id }}" @selected((int) ($penempatanAktif->shift_id ?? 0) === (int) $shiftOption->id)>
+                                                    {{ $shiftOption->nama_shift }} ({{ substr((string) $shiftOption->jam_masuk, 0, 5) }} - {{ substr((string) $shiftOption->jam_pulang, 0, 5) }}{{ $shiftOption->is_overnight ? ' · Lintas Hari' : '' }})
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                @endif
+
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     <button type="button" id="select-checkin" class="inline-flex items-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50" @disabled($sudahCheckIn)>Check In</button>
                                     <button type="button" id="select-checkout" class="inline-flex items-center rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50" @disabled(!$sudahCheckIn || $sudahCheckOut)>Check Out</button>
@@ -118,7 +163,7 @@
                                 @if(!$sudahCheckIn)
                                     <p class="mt-3 text-xs text-slate-500">Silakan lakukan Check In terlebih dahulu sebelum Check Out.</p>
                                 @else
-                                    <p class="mt-3 text-xs text-slate-500">Anda sudah melakukan Check In hari ini. Pilih Check Out untuk melanjutkan.</p>
+                                    <p class="mt-3 text-xs text-slate-500">Anda sudah melakukan Check In. Pilih Check Out untuk melanjutkan.</p>
                                 @endif
                             </div>
 
@@ -127,7 +172,7 @@
                                 {{-- Left: Camera Preview --}}
                                 <div>
                                     <div class="relative overflow-hidden rounded-2xl bg-slate-900" style="min-height: 300px;">
-                                        <video id="camera-preview" class="h-full w-full object-cover" style="display: none;" autoplay playsinline></video>
+                                        <video id="camera-preview" class="h-full w-full object-cover" style="display: none;" autoplay playsinline muted></video>
                                         <canvas id="camera-canvas" class="w-full" style="display: none;"></canvas>
                                         <img id="photo-preview" class="h-full w-full object-cover" style="display: none;" alt="Preview Foto">
 
@@ -228,8 +273,9 @@
                                                     <input type="hidden" name="latitude" id="fallback_latitude" value="">
                                                     <input type="hidden" name="longitude" id="fallback_longitude" value="">
                                                     <input type="hidden" name="accuracy" id="fallback_accuracy" value="">
-                                                    <input type="file" name="{{ $todayAbsensi === null ? 'foto_masuk' : 'foto_pulang' }}" accept="image/*" class="text-sm text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" />
-                                                    <button type="submit" class="inline-flex items-center rounded-lg bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-{{ $todayAbsensi === null ? 'emerald' : 'orange' }}-700">
+                                                    <input type="hidden" name="shift_id" id="fallback_shift_id" value="{{ $penempatanAktif->shift_id ?? '' }}">
+                                                    <input type="file" id="fallback-photo-input" name="{{ $todayAbsensi === null ? 'foto_masuk' : 'foto_pulang' }}" accept="image/*" class="text-sm text-slate-500 file:mr-2 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-blue-700 hover:file:bg-blue-100" />
+                                                    <button type="submit" id="fallback-submit-btn" class="inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold text-white transition {{ $todayAbsensi === null ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-orange-600 hover:bg-orange-700' }}">
                                                         {{ $todayAbsensi === null ? 'Check In' : 'Check Out' }}
                                                     </button>
                                                 </form>
@@ -246,9 +292,33 @@
                                 <input type="hidden" name="latitude" id="latitude" value="">
                                 <input type="hidden" name="longitude" id="longitude" value="">
                                 <input type="hidden" name="accuracy" id="accuracy" value="">
+                                <input type="hidden" name="shift_id" id="shift_id" value="{{ $penempatanAktif->shift_id ?? '' }}">
                                 <input type="hidden" name="lokasi_masuk" id="lokasi_masuk" value="">
                                 <input type="hidden" name="lokasi_pulang" id="lokasi_pulang" value="">
                             </form>
+                            </div>
+                        </div>
+                    @elseif($isNonAttendanceToday ?? false)
+                        @php
+                            $nonAttendanceBadge = AbsensiStatus::resolveDisplayBadge($todayAbsensi->status, $todayAbsensi->keterangan);
+                        @endphp
+                        <div class="mt-6 border-t border-slate-100 pt-6">
+                            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-700">
+                                <p class="font-bold text-slate-900">Status Kehadiran Hari Ini: {{ $nonAttendanceBadge['label'] }}</p>
+                                @if($todayAbsensi->keterangan)
+                                    <p class="mt-1 text-xs text-slate-600">Keterangan: {{ $todayAbsensi->keterangan }}</p>
+                                @endif
+                                <p class="mt-1 text-xs text-slate-500">Check-in dan check-out tidak diperlukan untuk tanggal ini.</p>
+                            </div>
+                        </div>
+                    @elseif($isApprovedLockedCheckOut ?? false)
+                        <div class="mt-6 border-t border-slate-100 pt-6">
+                            <div class="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
+                                <p class="font-bold">Presensi Check-In Sudah Divalidasi DUDI</p>
+                                <p class="mt-1 text-xs text-blue-800">
+                                    Catatan check-in Anda sudah berstatus <strong>Disetujui</strong> oleh pembimbing DUDI sehingga sesi hari ini telah terkunci. Hubungi pembimbing DUDI jika diperlukan penyesuaian Check-Out.
+                                </p>
+                                <a href="{{ route('siswa.absensi.show', $todayAbsensi->id) }}" class="mt-3 inline-flex items-center rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">Lihat Detail Presensi</a>
                             </div>
                         </div>
                     @elseif($sudahCheckIn && $sudahCheckOut)
@@ -458,7 +528,48 @@
         if (!typeSelection || !cameraWorkspace) return;
 
         let camera = null;
+        const routesByMode = {
+            checkin: @json(route('siswa.absensi.check-in')),
+            checkout: @json(route('siswa.absensi.check-out')),
+        };
+        const shiftSelector = document.getElementById('shift-selector');
+        const syncShiftSelection = function() {
+            if (!shiftSelector) return;
+            const shiftVal = shiftSelector.value || '';
+            const shiftInput = document.getElementById('shift_id');
+            const fbShiftInput = document.getElementById('fallback_shift_id');
+            if (shiftInput) shiftInput.value = shiftVal;
+            if (fbShiftInput) fbShiftInput.value = shiftVal;
+        };
+        if (shiftSelector) {
+            syncShiftSelection();
+            shiftSelector.addEventListener('change', syncShiftSelection);
+        }
+
         const startCamera = function(mode) {
+            syncShiftSelection();
+
+            const targetAction = routesByMode[mode] || routesByMode.checkin;
+            const cameraForm = document.getElementById('camera-form');
+            const fallbackForm = document.getElementById('fallback-upload-form');
+            const fallbackPhotoInput = document.getElementById('fallback-photo-input');
+            const fallbackSubmitBtn = document.getElementById('fallback-submit-btn');
+            const confirmBtn = document.getElementById('btn-confirm');
+
+            if (cameraForm) cameraForm.action = targetAction;
+            if (fallbackForm) fallbackForm.action = targetAction;
+            if (fallbackPhotoInput) fallbackPhotoInput.name = mode === 'checkin' ? 'foto_masuk' : 'foto_pulang';
+            if (fallbackSubmitBtn) {
+                fallbackSubmitBtn.textContent = mode === 'checkin' ? 'Check In' : 'Check Out';
+                fallbackSubmitBtn.className = mode === 'checkin'
+                    ? 'inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold text-white transition bg-emerald-600 hover:bg-emerald-700'
+                    : 'inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-bold text-white transition bg-orange-600 hover:bg-orange-700';
+            }
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                confirmBtn.innerHTML = `<svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg> Konfirmasi &amp; ${mode === 'checkin' ? 'Check In' : 'Check Out'}`;
+            }
+
             typeSelection.style.display = 'none';
             cameraWorkspace.style.display = 'block';
             camera = new AbsensiCamera({
@@ -493,8 +604,10 @@
                 onComplete: function(data) {
                     if (data.latitude === null || data.latitude === undefined || data.latitude === '' ||
                         data.longitude === null || data.longitude === undefined || data.longitude === '') {
-                        return;
+                        camera?.showStatus('Lokasi GPS belum terkunci. Pastikan GPS aktif lalu klik Coba Lagi GPS sebelum mengirim presensi.', 'error');
+                        return false;
                     }
+                    syncShiftSelection();
                     document.getElementById('foto_base64').value = data.foto_base64;
                     document.getElementById('latitude').value = data.latitude;
                     document.getElementById('longitude').value = data.longitude;
@@ -507,6 +620,7 @@
                     }
 
                     document.getElementById('camera-form').submit();
+                    return true;
                 }
             });
 
@@ -586,6 +700,11 @@
             typeSelection.style.display = 'block';
         });
         window.addEventListener('pagehide', closeCamera);
+        window.addEventListener('pageshow', function() {
+            if (camera && typeof camera.resetSubmitState === 'function') {
+                camera.resetSubmitState();
+            }
+        });
     });
 </script>
 @endpush

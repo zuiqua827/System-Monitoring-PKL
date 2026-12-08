@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Siswa;
 
+use App\Enums\AbsensiStatus;
+use App\Enums\StatusValidasi;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CheckInRequest;
 use App\Http\Requests\CheckOutRequest;
@@ -50,7 +52,7 @@ class AbsensiController extends Controller
         // Get active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
-            ->with(['dudi', 'periodePKL', 'shift'])
+            ->with(['dudi.activeShifts', 'periodePKL', 'shift'])
             ->latest('id')
             ->first();
 
@@ -73,6 +75,19 @@ class AbsensiController extends Controller
         // Determine check-in/out status
         $sudahCheckIn = $todayAbsensi !== null && $todayAbsensi->jam_masuk !== null;
         $sudahCheckOut = $todayAbsensi !== null && $todayAbsensi->jam_keluar !== null;
+
+        $isNonAttendanceToday = $todayAbsensi !== null
+            && !$sudahCheckIn
+            && in_array($todayAbsensi->status, [
+                AbsensiStatus::IZIN->value,
+                AbsensiStatus::SAKIT->value,
+                AbsensiStatus::ALPHA->value,
+            ], true);
+
+        $isApprovedLockedCheckOut = $todayAbsensi !== null
+            && $sudahCheckIn
+            && !$sudahCheckOut
+            && $todayAbsensi->status_validasi === StatusValidasi::DISETUJUI->value;
 
         // Get paginated absensi history
         $absensis = $this->absensiService->getSiswaAbsensiPaginated($siswa->id, [
@@ -100,6 +115,8 @@ class AbsensiController extends Controller
             'watermarkData',
             'sudahCheckIn',
             'sudahCheckOut',
+            'isNonAttendanceToday',
+            'isApprovedLockedCheckOut',
             'rekapPresensi',
             'statusDetails'
         ));
@@ -256,6 +273,7 @@ class AbsensiController extends Controller
             'penempatanPKL.periodePKL',
             'penempatanPKL.shift',
             'shift',
+            'validatedBy',
         ]);
 
         $statusDetails = $this->absensiService->getPresensiStatusDetails(

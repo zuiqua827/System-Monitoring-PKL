@@ -15,6 +15,9 @@ return [
         // Jarak maksimal yang diizinkan dari titik koordinat DUDI (dalam meter)
         'max_radius_meters' => (int) env('PKL_MAX_RADIUS_METERS', 100),
 
+        // Batas toleransi tambahan dari akurasi GPS perangkat (meter) agar tidak gagal saat sinyal drift wajar
+        'max_accuracy_tolerance_meters' => (int) env('PKL_MAX_ACCURACY_TOLERANCE_METERS', 50),
+
         // Wajib melampirkan foto saat check-in dan check-out
         'require_photo' => (bool) env('PKL_REQUIRE_PHOTO', true),
 

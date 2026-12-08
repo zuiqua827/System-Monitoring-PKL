@@ -127,7 +127,9 @@ class AbsensiCamera {
     }
 
     /**
-     * Acquire high-accuracy GPS coordinates and update status UI.
+     * Acquire GPS coordinates: try high-accuracy first (enableHighAccuracy: true),
+     * then automatically fall back to network/standard accuracy if indoor/timeout occurs
+     * (never bypassing permission denied).
      */
     getLocation() {
         this._updateGpsUi("searching", "Mencari lokasi...");
@@ -141,66 +143,96 @@ class AbsensiCamera {
                 return;
             }
 
+            const onSuccess = (position, usedFallback = false) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                const accuracy = position.coords.accuracy;
+
+                this.currentPosition = {
+                    latitude: lat,
+                    longitude: lng,
+                    accuracy: accuracy,
+                };
+
+                if (this.latInput) this.latInput.value = String(lat);
+                if (this.lngInput) this.lngInput.value = String(lng);
+                if (this.accuracyInput) {
+                    this.accuracyInput.value =
+                        accuracy !== null && accuracy !== undefined
+                            ? String(accuracy)
+                            : "";
+                }
+
+                this._updateGpsUi(
+                    "locked",
+                    usedFallback
+                        ? "Lokasi terkunci (akurasi standar)"
+                        : "Lokasi terkunci",
+                    {
+                        latitude: lat,
+                        longitude: lng,
+                        accuracy: accuracy,
+                    },
+                );
+
+                if (typeof this.onLocationUpdate === "function") {
+                    this.onLocationUpdate(this.currentPosition);
+                }
+
+                this._syncConfirmButtonState();
+                resolve(this.currentPosition);
+            };
+
+            const onFinalError = (error) => {
+                this.currentPosition = null;
+                if (this.latInput) this.latInput.value = "";
+                if (this.lngInput) this.lngInput.value = "";
+                if (this.accuracyInput) this.accuracyInput.value = "";
+
+                let message = "Gagal mendapatkan lokasi GPS.";
+                if (error.code === 1) {
+                    message =
+                        "Izin akses lokasi ditolak. Aktifkan izin lokasi di browser lalu klik Coba Lagi GPS.";
+                } else if (error.code === 2) {
+                    message =
+                        "Sinyal GPS tidak tersedia. Pastikan layanan lokasi perangkat Anda aktif.";
+                } else if (error.code === 3) {
+                    message =
+                        "Waktu pencarian lokasi habis (timeout). Pindah ke area terbuka lalu klik Coba Lagi GPS.";
+                }
+
+                this._updateGpsUi("error", message);
+                this._syncConfirmButtonState();
+                reject(new Error(message));
+            };
+
             navigator.geolocation.getCurrentPosition(
-                (position) => {
-                    const lat = position.coords.latitude;
-                    const lng = position.coords.longitude;
-                    const accuracy = position.coords.accuracy;
-
-                    this.currentPosition = {
-                        latitude: lat,
-                        longitude: lng,
-                        accuracy: accuracy,
-                    };
-
-                    if (this.latInput) this.latInput.value = String(lat);
-                    if (this.lngInput) this.lngInput.value = String(lng);
-                    if (this.accuracyInput) {
-                        this.accuracyInput.value =
-                            accuracy !== null && accuracy !== undefined
-                                ? String(accuracy)
-                                : "";
-                    }
-
-                    this._updateGpsUi("locked", "Lokasi terkunci", {
-                        latitude: lat,
-                        longitude: lng,
-                        accuracy: accuracy,
-                    });
-
-                    if (typeof this.onLocationUpdate === "function") {
-                        this.onLocationUpdate(this.currentPosition);
-                    }
-
-                    this._syncConfirmButtonState();
-                    resolve(this.currentPosition);
-                },
+                (position) => onSuccess(position, false),
                 (error) => {
-                    this.currentPosition = null;
-                    if (this.latInput) this.latInput.value = "";
-                    if (this.lngInput) this.lngInput.value = "";
-                    if (this.accuracyInput) this.accuracyInput.value = "";
-
-                    let message = "Gagal mendapatkan lokasi GPS.";
-                    if (error.code === 1) {
-                        message =
-                            "Izin akses lokasi ditolak. Aktifkan izin lokasi di browser lalu klik Coba Lagi GPS.";
-                    } else if (error.code === 2) {
-                        message =
-                            "Sinyal GPS tidak tersedia. Pastikan layanan lokasi perangkat Anda aktif.";
-                    } else if (error.code === 3) {
-                        message =
-                            "Waktu pencarian lokasi habis (timeout). Pindah ke area terbuka lalu klik Coba Lagi GPS.";
+                    // Only attempt standard/network fallback when device unavailable/timeout (not permission denied)
+                    if (error.code === 2 || error.code === 3) {
+                        this._updateGpsUi(
+                            "searching",
+                            "Mencari lokasi alternatif...",
+                        );
+                        navigator.geolocation.getCurrentPosition(
+                            (pos) => onSuccess(pos, true),
+                            onFinalError,
+                            {
+                                enableHighAccuracy: false,
+                                timeout: 10000,
+                                maximumAge: 60000,
+                            },
+                        );
+                        return;
                     }
 
-                    this._updateGpsUi("error", message);
-                    this._syncConfirmButtonState();
-                    reject(new Error(message));
+                    onFinalError(error);
                 },
                 {
                     enableHighAccuracy: true,
-                    timeout: 15000,
-                    maximumAge: 0,
+                    timeout: 12000,
+                    maximumAge: 15000,
                 },
             );
         });
@@ -325,12 +357,13 @@ class AbsensiCamera {
 
             if (this.videoElement) {
                 this.videoElement.srcObject = this.stream;
+                this.videoElement.muted = true;
                 // FR-01: Mirror ONLY front camera live preview; rear camera stays normal
                 this.videoElement.style.transform = this.isFrontCamera
                     ? "scaleX(-1)"
                     : "none";
                 this.videoElement.style.display = "block";
-                this.videoElement.play();
+                await this.videoElement.play().catch(() => {});
             }
 
             if (this.photoPreview) {
@@ -367,13 +400,18 @@ class AbsensiCamera {
         if (!this.videoElement || !this.canvasElement) return;
 
         const context = this.canvasElement.getContext("2d");
-        const width = this.videoElement.videoWidth;
-        const height = this.videoElement.videoHeight;
+        const rawWidth = this.videoElement.videoWidth;
+        const rawHeight = this.videoElement.videoHeight;
 
-        if (width === 0 || height === 0) {
+        if (rawWidth === 0 || rawHeight === 0) {
             this.showStatus("Kamera belum siap. Silakan coba lagi.", "error");
             return;
         }
+
+        const maxDim = 1280;
+        const scale = Math.min(1, maxDim / Math.max(rawWidth, rawHeight));
+        const width = Math.max(1, Math.round(rawWidth * scale));
+        const height = Math.max(1, Math.round(rawHeight * scale));
 
         this.canvasElement.width = width;
         this.canvasElement.height = height;
@@ -545,12 +583,36 @@ class AbsensiCamera {
         this.stopCamera();
 
         if (typeof this.onComplete === "function") {
-            this.onComplete({
-                foto_base64: this.capturedImage,
-                latitude: lat,
-                longitude: lng,
-                accuracy: acc,
-            });
+            try {
+                const outcome = this.onComplete({
+                    foto_base64: this.capturedImage,
+                    latitude: lat,
+                    longitude: lng,
+                    accuracy: acc,
+                });
+                if (outcome === false) {
+                    this.resetSubmitState();
+                }
+            } catch (err) {
+                this.resetSubmitState();
+                this.showStatus(
+                    err?.message || "Gagal mengirim presensi. Silakan coba lagi.",
+                    "error",
+                );
+            }
+        }
+    }
+
+    resetSubmitState() {
+        this.isSubmitting = false;
+        if (this.confirmBtn) {
+            if (this.confirmDefaultLabel) {
+                this.confirmBtn.innerHTML = this.confirmDefaultLabel;
+            }
+            this._syncConfirmButtonState();
+        }
+        if (this.retakeBtn && this.capturedImage) {
+            this.retakeBtn.style.display = "inline-flex";
         }
     }
 

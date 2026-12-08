@@ -23,6 +23,20 @@ class CheckInRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $merged = [];
+        foreach (['latitude', 'longitude', 'accuracy'] as $field) {
+            if ($this->has($field) && is_string($this->input($field))) {
+                $trimmed = trim((string) $this->input($field));
+                $merged[$field] = $trimmed === '' ? null : str_replace(',', '.', $trimmed);
+            }
+        }
+        if ($merged !== []) {
+            $this->merge($merged);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -71,6 +85,7 @@ class CheckInRequest extends FormRequest
             : ['prohibited'];
 
         return [
+            'shift_id' => ['nullable', 'integer', 'exists:dudi_shifts,id'],
             'foto_masuk' => $fotoMasukRules,
             'foto_base64' => $fotoBase64Rules,
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],

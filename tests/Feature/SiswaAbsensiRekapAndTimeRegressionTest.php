@@ -8,6 +8,7 @@ use App\Enums\UserRole;
 use App\Enums\ValidasiStatus;
 use App\Models\Absensi;
 use App\Models\Dudi;
+use App\Models\DudiShift;
 use App\Models\Guru;
 use App\Models\HariLibur;
 use App\Models\PengajuanKetidakhadiran;
@@ -19,6 +20,7 @@ use App\Services\Interfaces\AbsensiServiceInterface;
 use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class SiswaAbsensiRekapAndTimeRegressionTest extends TestCase
@@ -296,5 +298,266 @@ class SiswaAbsensiRekapAndTimeRegressionTest extends TestCase
 
         $this->assertSame('hadir', $status);
         $this->assertNull($ket);
+    }
+
+    public function test_lupa_checkout_yesterday_does_not_block_today_checkin_and_overnight_shift_is_not_closed_at_midnight(): void
+    {
+        Storage::fake('public');
+        $this->dudi->update([
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+            'is_shift' => true,
+        ]);
+
+        $overnightShift = DudiShift::create([
+            'dudi_id' => $this->dudi->id,
+            'nama_shift' => 'Shift Malam',
+            'jam_masuk' => '22:00:00',
+            'jam_pulang' => '06:00:00',
+            'toleransi_menit' => 15,
+            'is_overnight' => true,
+            'is_active' => true,
+        ]);
+
+        // Case 1: Yesterday regular record closed by scheduler (lupa_checkout = true) must NOT block today's Check-In
+        Absensi::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-07',
+            'jam_masuk' => '08:00:00',
+            'jam_keluar' => null,
+            'lupa_checkout' => true,
+            'status' => 'hadir',
+            'status_validasi' => ValidasiStatus::MENUNGGU_VALIDASI->value,
+        ]);
+
+        Carbon::setTestNow('2026-12-08 22:05:00');
+        $this->assertNull(app(AbsensiServiceInterface::class)->getTodayAbsensi($this->penempatan->id));
+
+        $checkInResp = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.check-in'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+            'accuracy' => 10,
+            'shift_id' => $overnightShift->id,
+        ]);
+        $checkInResp->assertRedirect(route('siswa.absensi.index'));
+        $checkInResp->assertSessionHas('success');
+
+        $overnightAbsensi = Absensi::where('penempatan_pkl_id', $this->penempatan->id)
+            ->whereDate('tanggal', '2026-12-08')
+            ->firstOrFail();
+
+        // Case 2: At 00:10 next day, midnight scheduler must NOT mark overnight shift as lupa_checkout
+        Carbon::setTestNow('2026-12-09 00:10:00');
+        $this->artisan('absensi:mark-alfa', ['--date' => '2026-12-08'])->assertExitCode(0);
+
+        $overnightAbsensi->refresh();
+        $this->assertFalse((bool) $overnightAbsensi->lupa_checkout);
+        $this->assertNull($overnightAbsensi->jam_keluar);
+
+        // Case 3: Student can successfully check out at 05:55 on 2026-12-09 for the 2026-12-08 overnight shift
+        Carbon::setTestNow('2026-12-09 05:55:00');
+        $checkOutResp = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.check-out'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+            'accuracy' => 10,
+        ]);
+        $checkOutResp->assertRedirect(route('siswa.absensi.index'));
+        $checkOutResp->assertSessionHas('success');
+
+        $overnightAbsensi->refresh();
+        $this->assertNotNull($overnightAbsensi->jam_keluar);
+    }
+
+    public function test_checkout_rejects_non_attendance_row_without_check_in(): void
+    {
+        Storage::fake('public');
+        Carbon::setTestNow('2026-12-08 12:00:00');
+
+        $izinRow = Absensi::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'status' => 'izin',
+            'keterangan' => 'Keperluan keluarga',
+            'jam_masuk' => null,
+            'jam_keluar' => null,
+            'lupa_checkout' => false,
+            'status_validasi' => ValidasiStatus::DISETUJUI->value,
+        ]);
+
+        $indexResponse = $this->actingAs($this->siswaUser)->get(route('siswa.absensi.index'));
+        $indexResponse->assertOk();
+        $indexResponse->assertSee('Status Hari Ini: Izin');
+        $indexResponse->assertDontSee('Belum Check Out');
+
+        $checkoutResponse = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.check-out'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+        ]);
+        $checkoutResponse->assertSessionHas('error');
+        $this->assertNull($izinRow->fresh()->jam_keluar);
+    }
+
+    public function test_checkin_accepts_selected_shift_and_comma_decimal_gps_coordinates(): void
+    {
+        Storage::fake('public');
+        $this->dudi->update([
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+            'is_shift' => true,
+        ]);
+
+        DudiShift::create([
+            'dudi_id' => $this->dudi->id,
+            'nama_shift' => 'Shift Pagi',
+            'jam_masuk' => '07:00:00',
+            'jam_pulang' => '15:00:00',
+            'toleransi_menit' => 15,
+            'is_overnight' => false,
+            'is_active' => true,
+        ]);
+
+        $shiftSiang = DudiShift::create([
+            'dudi_id' => $this->dudi->id,
+            'nama_shift' => 'Shift Siang',
+            'jam_masuk' => '13:00:00',
+            'jam_pulang' => '21:00:00',
+            'toleransi_menit' => 15,
+            'is_overnight' => false,
+            'is_active' => true,
+        ]);
+
+        Carbon::setTestNow('2026-12-08 13:05:00');
+
+        $indexResp = $this->actingAs($this->siswaUser)->get(route('siswa.absensi.index'));
+        $indexResp->assertOk();
+        $indexResp->assertSee('id="shift-selector"', false);
+        $indexResp->assertSee('Shift Siang');
+
+        $checkInResp = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.check-in'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => '-6,5888900',
+            'longitude' => '110,6684000',
+            'accuracy' => '14,5',
+            'shift_id' => $shiftSiang->id,
+        ]);
+
+        $checkInResp->assertRedirect(route('siswa.absensi.index'));
+        $checkInResp->assertSessionHas('success');
+
+        $saved = Absensi::where('penempatan_pkl_id', $this->penempatan->id)
+            ->whereDate('tanggal', '2026-12-08')
+            ->firstOrFail();
+
+        $this->assertSame($shiftSiang->id, $saved->shift_id);
+        $this->assertSame('hadir', $saved->status);
+        $this->assertEqualsWithDelta(-6.58889, (float) $saved->latitude_masuk, 0.0001);
+        $this->assertEqualsWithDelta(110.6684, (float) $saved->longitude_masuk, 0.0001);
+    }
+
+    public function test_gps_accuracy_tolerance_allows_legitimate_drift_and_rejects_far_outside_radius(): void
+    {
+        Storage::fake('public');
+        $this->dudi->update([
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+        ]);
+        Carbon::setTestNow('2026-12-08 07:55:00');
+
+        // ~125m north of DUDI (with 100m base radius + bounded 50m GPS accuracy tolerance = 150m effective radius)
+        $nearResp = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.check-in'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5877650,
+            'longitude' => 110.6684000,
+            'accuracy' => 50,
+        ]);
+        $nearResp->assertRedirect(route('siswa.absensi.index'));
+        $nearResp->assertSessionHas('success');
+
+        // Another student ~1.1km away even with high spoofed accuracy (200m) must remain blocked (cap = 50m -> max 150m)
+        $otherUser = User::factory()->create(['email_verified_at' => now()]);
+        $otherUser->assignRole(UserRole::SISWA->value);
+        $otherSiswa = Siswa::factory()->create(['user_id' => $otherUser->id]);
+        PenempatanPKL::factory()->create([
+            'periode_pkl_id' => $this->periode->id,
+            'guru_id' => $this->guru->id,
+            'dudi_id' => $this->dudi->id,
+            'siswa_id' => $otherSiswa->id,
+            'status' => 'aktif',
+        ]);
+
+        $farResp = $this->actingAs($otherUser)->post(route('siswa.absensi.check-in'), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5788900,
+            'longitude' => 110.6684000,
+            'accuracy' => 200,
+        ]);
+        $farResp->assertSessionHas('error');
+        $this->assertStringContainsString('maksimal 100 m', strtolower((string) session('error')));
+    }
+
+    public function test_dudi_views_hide_anomaly_warnings_and_siswa_show_supports_rejected_resubmit(): void
+    {
+        Storage::fake('public');
+        $this->dudi->update([
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+        ]);
+        Carbon::setTestNow('2026-12-08 08:00:00');
+
+        $absensi = Absensi::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'jam_masuk' => '08:00:00',
+            'status' => 'hadir',
+            'status_validasi' => ValidasiStatus::DITOLAK->value,
+            'catatan_validasi' => 'Foto buram, harap foto ulang',
+            'di_luar_radius' => true,
+            'gps_tidak_tersedia' => true,
+            'foto_mencurigakan' => true,
+            'catatan_keamanan' => 'Anomali internal flag',
+        ]);
+
+        $dudiUser = $this->dudi->user;
+        $dudiIndex = $this->actingAs($dudiUser)->get(route('dudi.absensi.index'));
+        $dudiIndex->assertOk();
+        $dudiIndex->assertDontSee('Anomali');
+
+        $dudiShow = $this->actingAs($dudiUser)->get(route('dudi.absensi.show', $absensi->id));
+        $dudiShow->assertOk();
+        $dudiShow->assertDontSee('Peringatan Anomali');
+        $dudiShow->assertDontSee('Foto Mencurigakan');
+
+        $siswaShow = $this->actingAs($this->siswaUser)->get(route('siswa.absensi.show', $absensi->id));
+        $siswaShow->assertOk();
+        $siswaShow->assertSee('Kirim Ulang Bukti Kehadiran (Revisi)');
+        $siswaShow->assertSee('Foto buram, harap foto ulang');
+        $siswaShow->assertSee(route('siswa.absensi.resubmit', $absensi->id));
+
+        $resubmitResp = $this->actingAs($this->siswaUser)->post(route('siswa.absensi.resubmit', $absensi->id), [
+            'foto_base64' => $this->makeFakeCameraBase64(),
+            'latitude' => -6.5888900,
+            'longitude' => 110.6684000,
+            'accuracy' => 12,
+        ]);
+        $resubmitResp->assertRedirect(route('siswa.absensi.show', $absensi->id));
+        $resubmitResp->assertSessionHas('success');
+
+        $absensi->refresh();
+        $this->assertSame(ValidasiStatus::MENUNGGU_VALIDASI->value, $absensi->status_validasi);
+        $this->assertTrue((bool) $absensi->validasi_lokasi_aktif);
+    }
+
+    private function makeFakeCameraBase64(): string
+    {
+        $img = imagecreatetruecolor(100, 100);
+        ob_start();
+        imagejpeg($img, null, 85);
+        $bytes = ob_get_clean();
+        imagedestroy($img);
+
+        return 'data:image/jpeg;base64,' . base64_encode((string) $bytes);
     }
 }

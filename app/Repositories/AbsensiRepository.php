@@ -111,7 +111,8 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         $today = Carbon::today($timezone)->toDateString();
         $yesterday = Carbon::yesterday($timezone)->toDateString();
 
-        // 1. Prioritize an open active session (checked in, not yet checked out) from today or yesterday (overnight shift)
+        // 1. Prioritize an open active session (checked in, not yet checked out, and not auto-closed)
+        // from today or yesterday (overnight shift)
         /** @var Absensi|null $openSession */
         $openSession = $this->newQuery()
             ->with(['shift'])
@@ -122,6 +123,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
             })
             ->whereNotNull('jam_masuk')
             ->whereNull('jam_keluar')
+            ->where('lupa_checkout', false)
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->first();
@@ -151,6 +153,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         $yesterday = Carbon::yesterday($timezone)->toDateString();
 
         // 1. Lock an open active session from today or yesterday (supports overnight check-out past 00:00)
+        // while excluding sessions already closed as lupa_checkout
         /** @var Absensi|null $openSession */
         $openSession = $this->newQuery()
             ->where('penempatan_pkl_id', $penempatanPklId)
@@ -160,6 +163,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
             })
             ->whereNotNull('jam_masuk')
             ->whereNull('jam_keluar')
+            ->where('lupa_checkout', false)
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
             ->lockForUpdate()

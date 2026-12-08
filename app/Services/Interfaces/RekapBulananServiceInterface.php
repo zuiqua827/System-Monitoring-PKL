@@ -17,7 +17,13 @@ interface RekapBulananServiceInterface
      * @param int $year
      * @return array<string, mixed>
      */
-    public function getMonthlyRecap(Siswa $siswa, int $month, int $year): array;
+    public function getMonthlyRecap(
+        Siswa $siswa,
+        int $month,
+        int $year,
+        ?int $guruId = null,
+        ?int $dudiId = null,
+    ): array;
 
     /**
      * Get list of eligible students for a specific teacher.

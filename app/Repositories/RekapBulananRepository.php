@@ -21,9 +21,11 @@ class RekapBulananRepository implements RekapBulananRepositoryInterface
         return Absensi::query()
             ->with(['penempatanPKL'])
             ->whereHas('penempatanPKL', function ($query) use ($siswaId): void {
-                $query->where('siswa_id', $siswaId);
+                $query->where('siswa_id', $siswaId)
+                    ->where('status', '!=', 'dibatalkan');
             })
-            ->whereBetween('tanggal', [$startDate, $endDate])
+            ->whereDate('tanggal', '>=', $startDate)
+            ->whereDate('tanggal', '<=', $endDate)
             ->orderBy('tanggal', 'asc')
             ->get();
     }
@@ -39,12 +41,13 @@ class RekapBulananRepository implements RekapBulananRepositoryInterface
                 'validatedBy:id,name',
                 'penempatanPKL.guru:id,nama',
                 'penempatanPKL.dudi:id,nama_perusahaan',
-                'penempatanPKL.siswa:id,nama',
             ])
             ->whereHas('penempatanPKL', function ($query) use ($siswaId): void {
-                $query->where('siswa_id', $siswaId);
+                $query->where('siswa_id', $siswaId)
+                    ->where('status', '!=', 'dibatalkan');
             })
-            ->whereBetween('tanggal', [$startDate, $endDate])
+            ->whereDate('tanggal', '>=', $startDate)
+            ->whereDate('tanggal', '<=', $endDate)
             ->orderBy('tanggal', 'asc')
             ->orderBy('jam_mulai', 'asc')
             ->orderBy('id', 'asc')
@@ -59,18 +62,11 @@ class RekapBulananRepository implements RekapBulananRepositoryInterface
         $penempatans = PenempatanPKL::query()
             ->with(['siswa.kelas.jurusan'])
             ->where('guru_id', $guruId)
+            ->where('status', '!=', 'dibatalkan')
             ->whereNotNull('siswa_id')
             ->get();
 
-        /** @var Collection<int, Siswa> $siswaList */
-        $siswaList = $penempatans
-            ->pluck('siswa')
-            ->filter()
-            ->unique('id')
-            ->sortBy('nama', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values();
-
-        return new Collection($siswaList->all());
+        return $this->extractSortedUniqueSiswa($penempatans);
     }
 
     /**
@@ -81,10 +77,21 @@ class RekapBulananRepository implements RekapBulananRepositoryInterface
         $penempatans = PenempatanPKL::query()
             ->with(['siswa.kelas.jurusan'])
             ->where('dudi_id', $dudiId)
+            ->where('status', '!=', 'dibatalkan')
             ->whereNotNull('siswa_id')
             ->get();
 
-        /** @var Collection<int, Siswa> $siswaList */
+        return $this->extractSortedUniqueSiswa($penempatans);
+    }
+
+    /**
+     * Extract unique sorted Siswa models from placement rows.
+     *
+     * @param Collection<int, PenempatanPKL> $penempatans
+     * @return Collection<int, Siswa>
+     */
+    private function extractSortedUniqueSiswa(Collection $penempatans): Collection
+    {
         $siswaList = $penempatans
             ->pluck('siswa')
             ->filter()

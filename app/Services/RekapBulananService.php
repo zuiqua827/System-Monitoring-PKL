@@ -8,11 +8,14 @@ use App\Enums\AbsensiStatus;
 use App\Enums\AktivitasStatus;
 use App\Models\Absensi;
 use App\Models\Aktivitas;
+use App\Models\PenempatanPKL;
+use App\Models\PengajuanKetidakhadiran;
 use App\Models\Siswa;
 use App\Repositories\Interfaces\RekapBulananRepositoryInterface;
 use App\Services\Interfaces\RekapBulananServiceInterface;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Facades\Storage;
 
 class RekapBulananService implements RekapBulananServiceInterface
@@ -40,9 +43,13 @@ class RekapBulananService implements RekapBulananServiceInterface
     /**
      * {@inheritDoc}
      */
-    public function getMonthlyRecap(Siswa $siswa, int $month, int $year): array
-    {
-
+    public function getMonthlyRecap(
+        Siswa $siswa,
+        int $month,
+        int $year,
+        ?int $guruId = null,
+        ?int $dudiId = null,
+    ): array {
         $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
 
         // Sanitize month and year
@@ -59,43 +66,17 @@ class RekapBulananService implements RekapBulananServiceInterface
         $startDate = $startDateCarbon->toDateString();
         $endDate = $endDateCarbon->toDateString();
 
-        // 1. Resolve student's penempatan for the month and calculate attendance from single source of truth
-        $penempatan = \App\Models\PenempatanPKL::where('siswa_id', $siswa->id)
-            ->where('status', '!=', 'dibatalkan')
-            ->with(['dudi', 'periodePKL'])
-            ->where(function ($q) use ($startDate, $endDate) {
-                $q->where(function ($sub) use ($startDate, $endDate) {
-                    $sub->whereNull('tanggal_mulai')->orWhere('tanggal_mulai', '<=', $endDate);
-                })->where(function ($sub) use ($startDate, $endDate) {
-                    $sub->whereNull('tanggal_selesai')->orWhere('tanggal_selesai', '>=', $startDate);
-                });
-            })
-            ->latest('id')
-            ->first();
-
-        if (!$penempatan) {
-            $penempatan = \App\Models\PenempatanPKL::where('siswa_id', $siswa->id)
-                ->where('status', '!=', 'dibatalkan')
-                ->with(['dudi', 'periodePKL'])
-                ->latest('id')
-                ->first();
-        }
-
-        if ($penempatan) {
-            $absensiRecap = $this->absensiService->getRekapAbsensiBulanan($penempatan, $month, $year);
-        } else {
-            $absensiRecap = [
-                'summary' => [
-                    'hadir' => 0,
-                    'terlambat' => 0,
-                    'izin' => 0,
-                    'sakit' => 0,
-                    'alfa' => 0,
-                    'total_hari' => 0,
-                ],
-                'by_date' => [],
-            ];
-        }
+        // 1. Resolve placement(s) for the student & month, and compute attendance from SSOT
+        [$penempatan, $absensiRecap] = $this->resolveAttendanceRecapForMonth(
+            $siswa,
+            $month,
+            $year,
+            $startDate,
+            $endDate,
+            $timezone,
+            $guruId,
+            $dudiId,
+        );
 
         $absensiByDate = $absensiRecap['by_date'];
         $hadir = (int) ($absensiRecap['summary']['hadir'] ?? 0);
@@ -117,7 +98,7 @@ class RekapBulananService implements RekapBulananServiceInterface
         foreach ($aktivitasList as $aktivitas) {
             $dateKey = $aktivitas->tanggal instanceof \DateTimeInterface
                 ? $aktivitas->tanggal->format('Y-m-d')
-                : Carbon::parse($aktivitas->tanggal)->format('Y-m-d');
+                : Carbon::parse((string) $aktivitas->tanggal, $timezone)->format('Y-m-d');
 
             $aktivitasByDate[$dateKey][] = $aktivitas;
         }
@@ -155,23 +136,28 @@ class RekapBulananService implements RekapBulananServiceInterface
 
                 $badgeColor = match ($statusRaw) {
                     'hadir' => 'emerald',
-                    'terlambat' => 'amber',
+                    'terlambat', 'menunggu_validasi' => 'amber',
                     'izin' => 'blue',
                     'sakit' => 'orange',
-                    'alpha', 'alfa' => 'rose',
+                    'alpha', 'alfa', 'ditolak' => 'rose',
                     default => 'slate',
                 };
 
                 if ($abs && $abs->jam_masuk) {
-                    $jamMasuk = Carbon::parse($abs->jam_masuk)->format('H:i');
+                    $jamMasuk = $abs->jam_masuk instanceof \DateTimeInterface
+                        ? $abs->jam_masuk->format('H:i')
+                        : Carbon::parse((string) $abs->jam_masuk, $timezone)->format('H:i');
                 }
 
                 if ($abs && $abs->jam_keluar) {
-                    $jamPulang = Carbon::parse($abs->jam_keluar)->format('H:i');
+                    $jamPulang = $abs->jam_keluar instanceof \DateTimeInterface
+                        ? $abs->jam_keluar->format('H:i')
+                        : Carbon::parse((string) $abs->jam_keluar, $timezone)->format('H:i');
                 }
 
                 if ($statusRaw === 'terlambat') {
-                    $statusKeterlambatan = ($abs?->keterangan === 'Sangat Terlambat') ? 'Sangat Terlambat' : 'Terlambat';
+                    $isSangatTerlambat = stripos((string) ($abs?->keterangan ?? ''), 'Sangat Terlambat') !== false;
+                    $statusKeterlambatan = $isSangatTerlambat ? 'Sangat Terlambat' : 'Terlambat';
                 } elseif ($statusRaw === 'hadir') {
                     $statusKeterlambatan = 'Tepat Waktu';
                 }
@@ -250,6 +236,7 @@ class RekapBulananService implements RekapBulananServiceInterface
 
         return [
             'siswa' => $siswa,
+            'penempatan' => $penempatan,
             'month' => $month,
             'year' => $year,
             'month_name' => $startDateCarbon->locale('id')->translatedFormat('F'),
@@ -266,8 +253,247 @@ class RekapBulananService implements RekapBulananServiceInterface
                 'total' => $totalAktivitas,
             ],
             'rekap_harian' => $rekapHarian,
-            'has_absensi' => $totalHariAbsensi > 0,
+            'has_absensi' => $totalHariAbsensi > 0 || count($absensiByDate) > 0,
             'has_aktivitas' => $totalAktivitas > 0,
+        ];
+    }
+
+    /**
+     * Resolve relevant placement(s) for a student in the given month and aggregate attendance.
+     *
+     * @return array{0: PenempatanPKL|null, 1: array{summary: array<string, int>, by_date: array<string, array<string, mixed>>}}
+     */
+    private function resolveAttendanceRecapForMonth(
+        Siswa $siswa,
+        int $month,
+        int $year,
+        string $startDate,
+        string $endDate,
+        string $timezone,
+        ?int $guruId,
+        ?int $dudiId,
+    ): array {
+        $relations = $dudiId !== null ? ['dudi', 'periodePKL', 'guru'] : ['dudi', 'periodePKL'];
+
+        $candidates = PenempatanPKL::query()
+            ->where('siswa_id', $siswa->id)
+            ->where('status', '!=', 'dibatalkan')
+            ->with($relations)
+            ->orderByDesc('id')
+            ->get();
+
+        if ($candidates->isEmpty()) {
+            return [null, $this->emptyAbsensiRecap()];
+        }
+
+        // Single-placement fast path preserves minimal query count
+        if ($candidates->count() === 1) {
+            /** @var PenempatanPKL $single */
+            $single = $candidates->first();
+
+            return [$single, $this->absensiService->getRekapAbsensiBulanan($single, $month, $year)];
+        }
+
+        $candidateIds = $candidates->pluck('id')->all();
+
+        $withAbsensiIds = Absensi::query()
+            ->whereIn('penempatan_pkl_id', $candidateIds)
+            ->whereDate('tanggal', '>=', $startDate)
+            ->whereDate('tanggal', '<=', $endDate)
+            ->distinct()
+            ->pluck('penempatan_pkl_id')
+            ->flip();
+
+        $withLeaveIds = PengajuanKetidakhadiran::query()
+            ->whereIn('penempatan_pkl_id', $candidateIds)
+            ->where('status', 'disetujui')
+            ->whereDate('tanggal', '>=', $startDate)
+            ->whereDate('tanggal', '<=', $endDate)
+            ->distinct()
+            ->pluck('penempatan_pkl_id')
+            ->flip();
+
+        $ranked = $candidates
+            ->sortBy(function (PenempatanPKL $p) use ($withAbsensiIds, $withLeaveIds, $guruId, $dudiId, $startDate, $endDate, $timezone): array {
+                $hasActivity = $withAbsensiIds->has($p->id) || $withLeaveIds->has($p->id);
+                $matchesActor = ($guruId !== null && (int) $p->guru_id === $guruId)
+                    || ($dudiId !== null && (int) $p->dudi_id === $dudiId);
+                $overlaps = $this->placementOverlapsMonth($p, $startDate, $endDate, $timezone);
+                $statusRank = match ($p->status) {
+                    'aktif' => 0,
+                    'selesai' => 1,
+                    'pending' => 2,
+                    default => 3,
+                };
+
+                return [
+                    $hasActivity ? 0 : 1,
+                    $matchesActor ? 0 : 1,
+                    $overlaps ? 0 : 1,
+                    $statusRank,
+                    -$p->id,
+                ];
+            })
+            ->values();
+
+        /** @var BaseCollection<int, PenempatanPKL> $matching */
+        $matching = $ranked->filter(function (PenempatanPKL $p) use ($withAbsensiIds, $withLeaveIds, $startDate, $endDate, $timezone): bool {
+            return $withAbsensiIds->has($p->id)
+                || $withLeaveIds->has($p->id)
+                || $this->placementOverlapsMonth($p, $startDate, $endDate, $timezone);
+        })->values();
+
+        // Avoid letting empty 'pending' placements generate virtual alfa alongside active/completed ones
+        $hasStartedPlacement = $matching->contains(fn (PenempatanPKL $p): bool => in_array($p->status, ['aktif', 'selesai'], true));
+        if ($hasStartedPlacement) {
+            $matching = $matching->filter(function (PenempatanPKL $p) use ($withAbsensiIds, $withLeaveIds): bool {
+                return $p->status !== 'pending' || $withAbsensiIds->has($p->id) || $withLeaveIds->has($p->id);
+            })->values();
+        }
+
+        if ($matching->isEmpty()) {
+            return [$ranked->first(), $this->emptyAbsensiRecap()];
+        }
+
+        $displayPenempatan = $matching->first();
+
+        if ($matching->count() === 1) {
+            /** @var PenempatanPKL $only */
+            $only = $matching->first();
+
+            return [$displayPenempatan, $this->absensiService->getRekapAbsensiBulanan($only, $month, $year)];
+        }
+
+        return [$displayPenempatan, $this->mergeAttendanceRecaps($matching, $month, $year)];
+    }
+
+    /**
+     * Check whether a placement (or its Periode PKL bounds) overlaps [startDate, endDate].
+     */
+    private function placementOverlapsMonth(PenempatanPKL $penempatan, string $startDate, string $endDate, string $timezone): bool
+    {
+        $rawStart = $penempatan->tanggal_mulai ?? $penempatan->periodePKL?->tanggal_mulai;
+        $rawEnd = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
+
+        $effStart = $rawStart instanceof \DateTimeInterface
+            ? $rawStart->format('Y-m-d')
+            : ($rawStart ? Carbon::parse((string) $rawStart, $timezone)->format('Y-m-d') : null);
+        $effEnd = $rawEnd instanceof \DateTimeInterface
+            ? $rawEnd->format('Y-m-d')
+            : ($rawEnd ? Carbon::parse((string) $rawEnd, $timezone)->format('Y-m-d') : null);
+
+        $startsBeforeEnd = $effStart === null || $effStart <= $endDate;
+        $endsAfterStart = $effEnd === null || $effEnd >= $startDate;
+
+        return $startsBeforeEnd && $endsAfterStart;
+    }
+
+    /**
+     * Merge attendance recaps across multiple placements active in the same month.
+     *
+     * Priority per date: physical record > approved leave > virtual alfa.
+     *
+     * @param BaseCollection<int, PenempatanPKL> $placements
+     * @return array{summary: array<string, int>, by_date: array<string, array<string, mixed>>}
+     */
+    private function mergeAttendanceRecaps(BaseCollection $placements, int $month, int $year): array
+    {
+        $mergedByDate = [];
+
+        foreach ($placements as $placement) {
+            $recap = $this->absensiService->getRekapAbsensiBulanan($placement, $month, $year);
+            foreach ($recap['by_date'] ?? [] as $dateStr => $entry) {
+                if (!isset($mergedByDate[$dateStr])) {
+                    $mergedByDate[$dateStr] = $entry;
+                    continue;
+                }
+
+                if ($this->entryPriority($entry) > $this->entryPriority($mergedByDate[$dateStr])) {
+                    $mergedByDate[$dateStr] = $entry;
+                }
+            }
+        }
+
+        ksort($mergedByDate);
+
+        $hadir = 0;
+        $terlambat = 0;
+        $izin = 0;
+        $sakit = 0;
+        $alfa = 0;
+
+        foreach ($mergedByDate as $entry) {
+            $status = strtolower((string) ($entry['status'] ?? ''));
+            match ($status) {
+                'hadir' => $hadir++,
+                'terlambat' => $terlambat++,
+                'izin' => $izin++,
+                'sakit' => $sakit++,
+                'alpha', 'alfa' => $alfa++,
+                default => null,
+            };
+        }
+
+        $totalHari = $hadir + $terlambat + $izin + $sakit + $alfa;
+
+        return [
+            'summary' => [
+                'hadir' => $hadir,
+                'terlambat' => $terlambat,
+                'izin' => $izin,
+                'sakit' => $sakit,
+                'alfa' => $alfa,
+                'total_hari' => $totalHari,
+            ],
+            'by_date' => $mergedByDate,
+        ];
+    }
+
+    /**
+     * Rank precedence when merging duplicate date entries from multiple placements.
+     *
+     * @param array<string, mixed> $entry
+     */
+    private function entryPriority(array $entry): int
+    {
+        $isVirtual = (bool) ($entry['is_virtual'] ?? false);
+        $status = strtolower((string) ($entry['status'] ?? ''));
+
+        if (!$isVirtual) {
+            if (in_array($status, ['hadir', 'terlambat', 'izin', 'sakit'], true)) {
+                return 5;
+            }
+            if (in_array($status, ['alpha', 'alfa'], true)) {
+                return 3;
+            }
+
+            return 2; // menunggu_validasi / ditolak physical record
+        }
+
+        if (in_array($status, ['izin', 'sakit'], true)) {
+            return 4; // approved PengajuanKetidakhadiran beats stale alpha
+        }
+
+        return 1; // virtual alpha
+    }
+
+    /**
+     * Empty baseline attendance recap structure.
+     *
+     * @return array{summary: array<string, int>, by_date: array<string, array<string, mixed>>}
+     */
+    private function emptyAbsensiRecap(): array
+    {
+        return [
+            'summary' => [
+                'hadir' => 0,
+                'terlambat' => 0,
+                'izin' => 0,
+                'sakit' => 0,
+                'alfa' => 0,
+                'total_hari' => 0,
+            ],
+            'by_date' => [],
         ];
     }
 

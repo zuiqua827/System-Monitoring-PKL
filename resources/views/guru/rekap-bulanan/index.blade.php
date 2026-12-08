@@ -39,10 +39,10 @@
                 {{-- Filter Siswa --}}
                 <div>
                     <label for="siswa_id" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Pilih Siswa</label>
-                    <select id="siswa_id" name="siswa_id" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    <select id="siswa_id" name="siswa_id" onchange="this.form.submit()" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         @forelse($siswaList as $s)
-                            <option value="{{ $s->id }}" {{ $selectedSiswa && $selectedSiswa->id === $s->id ? 'selected' : '' }}>
-                                {{ $s->nama }} ({{ $s->nis }}) {{ $s->kelas ? ' - '.$s->kelas->nama : '' }}
+                            <option value="{{ $s->id }}" {{ $selectedSiswa && (int) $selectedSiswa->id === (int) $s->id ? 'selected' : '' }}>
+                                {{ $s->nama }} ({{ $s->nis ?: '-' }}) {{ $s->kelas ? ' - '.$s->kelas->nama : '' }}
                             </option>
                         @empty
                             <option value="">Tidak ada siswa bimbingan</option>
@@ -53,7 +53,7 @@
                 {{-- Filter Bulan --}}
                 <div>
                     <label for="bulan" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Bulan</label>
-                    <select id="bulan" name="bulan" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    <select id="bulan" name="bulan" onchange="this.form.submit()" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         @php
                             $namaBulan = [
                                 1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -72,10 +72,11 @@
                 {{-- Filter Tahun --}}
                 <div>
                     <label for="tahun" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Tahun</label>
-                    <select id="tahun" name="tahun" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                    <select id="tahun" name="tahun" onchange="this.form.submit()" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         @php
-                            $currentYear = (int) date('Y');
-                            $years = range($currentYear - 2, $currentYear + 2);
+                            $tz = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+                            $currentYear = (int) \Carbon\Carbon::now($tz)->year;
+                            $years = range(min($currentYear - 2, (int) $tahun), max($currentYear + 2, (int) $tahun));
                         @endphp
                         @foreach($years as $y)
                             <option value="{{ $y }}" {{ (int)$tahun === $y ? 'selected' : '' }}>
@@ -87,13 +88,13 @@
 
                 {{-- Action Buttons --}}
                 <div class="flex items-end gap-2">
-                    <button type="submit" class="inline-flex w-full items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    <button type="submit" class="inline-flex w-full items-center justify-center whitespace-nowrap rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
                         <svg class="mr-2 h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
                         </svg>
                         Tampilkan Rekap
                     </button>
-                    @if(request()->anyFilled(['siswa_id', 'bulan', 'tahun']))
+                    @if(request()->anyFilled(['siswa_id', 'bulan', 'tahun']) || request()->routeIs('guru.siswa.rekap-bulanan'))
                         <a href="{{ route('guru.rekap-bulanan.index') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
                             Reset
                         </a>
@@ -103,25 +104,30 @@
 
             @if($selectedSiswa)
                 {{-- Siswa Information Banner --}}
+                @php
+                    $penempatanAktif = $rekap['penempatan']
+                        ?? $selectedSiswa->penempatan->firstWhere('status', 'aktif')
+                        ?? $selectedSiswa->penempatan->where('status', '!=', 'dibatalkan')->first();
+                    $namaKelas = $selectedSiswa->kelas?->nama;
+                    $namaJurusan = $selectedSiswa->kelas?->jurusan?->nama;
+                    $kelasDisplay = $namaKelas
+                        ? ($namaJurusan ? "{$namaKelas} ({$namaJurusan})" : $namaKelas)
+                        : '-';
+                @endphp
                 <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
                     <div class="flex items-center gap-3">
-                        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-blue-700 font-bold text-sm">
-                            {{ strtoupper(substr($selectedSiswa->nama, 0, 1)) }}
+                        <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700 font-bold text-sm">
+                            {{ strtoupper(substr($selectedSiswa->nama ?: 'S', 0, 1)) }}
                         </div>
                         <div>
-                            <p class="font-bold text-slate-900 text-sm">{{ $selectedSiswa->nama }}</p>
-                            <p class="text-slate-500">NIS: {{ $selectedSiswa->nis }} &bull; Kelas: {{ $selectedSiswa->kelas?->nama ?? '-' }} ({{ $selectedSiswa->kelas?->jurusan?->nama ?? '-' }})</p>
+                            <p class="font-bold text-slate-900 text-sm">{{ $selectedSiswa->nama ?: '-' }}</p>
+                            <p class="text-slate-500">NIS: {{ $selectedSiswa->nis ?: '-' }} &bull; Kelas: {{ $kelasDisplay }}</p>
                         </div>
                     </div>
-                    @php
-                        $penempatanAktif = $selectedSiswa->penempatan->first();
-                    @endphp
-                    @if($penempatanAktif)
-                        <div class="text-right">
-                            <p class="font-medium text-slate-800">DUDI: {{ $penempatanAktif->dudi?->nama_perusahaan ?? '-' }}</p>
-                            <p class="text-slate-500">Periode: {{ $penempatanAktif->periodePKL?->nama ?? '-' }}</p>
-                        </div>
-                    @endif
+                    <div class="text-left sm:text-right">
+                        <p class="font-medium text-slate-800">DUDI: {{ $penempatanAktif?->dudi?->nama_perusahaan ?: '-' }}</p>
+                        <p class="text-slate-500">Periode: {{ $penempatanAktif?->periodePKL?->nama ?: '-' }}</p>
+                    </div>
                 </div>
             @endif
         </div>
@@ -326,6 +332,14 @@
                                         @elseif($day['status_absensi_raw'] === 'alpha' || $day['status_absensi_raw'] === 'alfa')
                                             <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">
                                                 Alfa
+                                            </span>
+                                        @elseif($day['status_absensi_raw'] === 'menunggu_validasi')
+                                            <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">
+                                                Menunggu Validasi
+                                            </span>
+                                        @elseif($day['status_absensi_raw'] === 'ditolak')
+                                            <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">
+                                                Ditolak
                                             </span>
                                         @else
                                             <span class="text-xs text-slate-400">-</span>

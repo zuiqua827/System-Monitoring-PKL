@@ -25,7 +25,7 @@ class RekapBulananController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        $dudi = $user?->dudi;
+        $dudi = $user?->getEffectiveDudi() ?? $user?->dudi;
 
         if ($dudi === null) {
             abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
@@ -37,31 +37,33 @@ class RekapBulananController extends Controller
         $selectedSiswa = null;
 
         if ($siswaId !== null && $siswaId !== '') {
-            $selectedSiswa = Siswa::query()->find($siswaId);
+            if (!is_numeric($siswaId) || (int) $siswaId <= 0) {
+                abort(404, 'Data siswa tidak ditemukan.');
+            }
+
+            $selectedSiswa = Siswa::query()
+                ->with(['kelas.jurusan'])
+                ->find((int) $siswaId);
+
             if ($selectedSiswa === null) {
                 abort(404, 'Data siswa tidak ditemukan.');
             }
             $this->authorize('viewRekapBulanan', $selectedSiswa);
         } else {
             $selectedSiswa = $siswaList->first();
+            $selectedSiswa?->loadMissing(['kelas.jurusan']);
         }
 
-        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
-        $now = Carbon::now($timezone);
-
-        $bulan = (int) $request->query('bulan', $now->month);
-        $tahun = (int) $request->query('tahun', $now->year);
-
-        if ($bulan < 1 || $bulan > 12) {
-            $bulan = (int) $now->month;
-        }
-        if ($tahun < 2000 || $tahun > 2100) {
-            $tahun = (int) $now->year;
-        }
+        [$bulan, $tahun] = $this->resolveMonthAndYear($request);
 
         $rekap = null;
         if ($selectedSiswa !== null) {
-            $rekap = $this->rekapBulananService->getMonthlyRecap($selectedSiswa, $bulan, $tahun);
+            $rekap = $this->rekapBulananService->getMonthlyRecap(
+                $selectedSiswa,
+                $bulan,
+                $tahun,
+                dudiId: $dudi->id,
+            );
         }
 
         return view('dudi.rekap-bulanan.index', [
@@ -80,7 +82,7 @@ class RekapBulananController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
-        $dudi = $user?->dudi;
+        $dudi = $user?->getEffectiveDudi() ?? $user?->dudi;
 
         if ($dudi === null) {
             abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
@@ -88,9 +90,35 @@ class RekapBulananController extends Controller
 
         $this->authorize('viewRekapBulanan', $siswa);
 
+        $siswa->loadMissing(['kelas.jurusan']);
         $siswaList = $this->rekapBulananService->getEligibleSiswaForDudi($dudi->id);
 
-        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
+        [$bulan, $tahun] = $this->resolveMonthAndYear($request);
+
+        $rekap = $this->rekapBulananService->getMonthlyRecap(
+            $siswa,
+            $bulan,
+            $tahun,
+            dudiId: $dudi->id,
+        );
+
+        return view('dudi.rekap-bulanan.index', [
+            'siswaList' => $siswaList,
+            'selectedSiswa' => $siswa,
+            'bulan' => $bulan,
+            'tahun' => $tahun,
+            'rekap' => $rekap,
+        ]);
+    }
+
+    /**
+     * Resolve validated month (1-12) and year from request using attendance timezone.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function resolveMonthAndYear(Request $request): array
+    {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $now = Carbon::now($timezone);
 
         $bulan = (int) $request->query('bulan', $now->month);
@@ -103,14 +131,6 @@ class RekapBulananController extends Controller
             $tahun = (int) $now->year;
         }
 
-        $rekap = $this->rekapBulananService->getMonthlyRecap($siswa, $bulan, $tahun);
-
-        return view('dudi.rekap-bulanan.index', [
-            'siswaList' => $siswaList,
-            'selectedSiswa' => $siswa,
-            'bulan' => $bulan,
-            'tahun' => $tahun,
-            'rekap' => $rekap,
-        ]);
+        return [$bulan, $tahun];
     }
 }

@@ -8,7 +8,10 @@ use App\Models\Absensi;
 use App\Models\Aktivitas;
 use App\Models\Dudi;
 use App\Models\Guru;
+use App\Models\Jurusan;
+use App\Models\Kelas;
 use App\Models\PenempatanPKL;
+use App\Models\PengajuanKetidakhadiran;
 use App\Models\PeriodePKL;
 use App\Models\Siswa;
 use App\Models\User;
@@ -489,5 +492,333 @@ class RekapBulananTest extends TestCase
 
         // The query count is constant and minimal (<= 12 queries for eager loading, completely free of N+1)
         $this->assertLessThanOrEqual(12, count($queries));
+    }
+
+    /**
+     * Test 15: Multi-penempatan pada bulan yang sama / penempatan baru tanpa absensi tidak membuat rekap menjadi 0.
+     */
+    public function test_15_multi_penempatan_tetap_menampilkan_absensi_dan_profil_benar(): void
+    {
+        // Penempatan aktif di Desember 2026 dengan kehadiran riil
+        $periodeDesember = PeriodePKL::factory()->create([
+            'nama' => 'PKL Gelombang Desember 2026',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2027-02-28',
+            'status' => 'Aktif',
+        ]);
+        $dudiDesember = Dudi::factory()->create(['nama_perusahaan' => 'PT Maju Jaya Desember']);
+
+        $this->penempatan->update([
+            'periode_pkl_id' => $periodeDesember->id,
+            'dudi_id' => $dudiDesember->id,
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'aktif',
+        ]);
+
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-07',
+            'status' => 'hadir',
+            'jam_masuk' => '07:45:00',
+            'jam_keluar' => '16:05:00',
+        ]);
+        Aktivitas::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-07',
+            'judul' => 'Setup server lokal',
+        ]);
+
+        // Penempatan baru (id lebih besar) berstatus pending untuk periode berikutnya dengan tanggal penempatan null
+        $periodeBerikutnya = PeriodePKL::factory()->create([
+            'nama' => 'PKL Gelombang Januari 2027',
+            'tanggal_mulai' => '2027-01-05',
+            'tanggal_selesai' => '2027-03-31',
+            'status' => 'Persiapan',
+        ]);
+        $dudiBerikutnya = Dudi::factory()->create(['nama_perusahaan' => 'PT Lain Kosong']);
+
+        PenempatanPKL::factory()->create([
+            'periode_pkl_id' => $periodeBerikutnya->id,
+            'guru_id' => $this->guru->id,
+            'dudi_id' => $dudiBerikutnya->id,
+            'siswa_id' => $this->siswa->id,
+            'tanggal_mulai' => null,
+            'tanggal_selesai' => null,
+            'status' => 'pending',
+        ]);
+
+        $this->travelTo(\Carbon\Carbon::create(2026, 12, 8, 9, 0, 0, 'Asia/Jakarta'));
+
+        $response = $this->actingAs($this->guruUser)->get(
+            route('guru.rekap-bulanan.index', [
+                'siswa_id' => $this->siswa->id,
+                'bulan' => 12,
+                'tahun' => 2026,
+            ])
+        );
+
+        $response->assertOk();
+        $response->assertSee('PT Maju Jaya Desember');
+        $response->assertSee('PKL Gelombang Desember 2026');
+        $response->assertDontSee('PT Lain Kosong');
+        $response->assertDontSee('Belum ada data absensi pada periode ini.');
+        $response->assertDontSee('Belum ada aktivitas pada periode ini.');
+
+        $service = app(RekapBulananServiceInterface::class);
+        $rekap = $service->getMonthlyRecap($this->siswa, 12, 2026, guruId: $this->guru->id);
+        $this->assertEquals(1, $rekap['summary_absensi']['hadir']);
+        $this->assertEquals(1, $rekap['summary_aktivitas']['total']);
+        $this->assertTrue($rekap['has_absensi']);
+        $this->assertTrue($rekap['has_aktivitas']);
+    }
+
+    /**
+     * Test 16: Penempatan dibatalkan tidak masuk dropdown siswa eligible dan ditolak pada akses langsung.
+     */
+    public function test_16_penempatan_dibatalkan_dikecualikan_dari_dropdown_dan_akses_guru(): void
+    {
+        $canceledSiswa = Siswa::factory()->create([
+            'nama' => 'AAA Siswa Dibatalkan',
+            'nis' => '99887766',
+        ]);
+        PenempatanPKL::factory()->create([
+            'guru_id' => $this->guru->id,
+            'dudi_id' => $this->dudi->id,
+            'siswa_id' => $canceledSiswa->id,
+            'status' => 'dibatalkan',
+        ]);
+
+        $service = app(RekapBulananServiceInterface::class);
+        $eligible = $service->getEligibleSiswaForGuru($this->guru->id);
+
+        $this->assertFalse($eligible->contains('id', $canceledSiswa->id));
+        $this->assertTrue($eligible->contains('id', $this->siswa->id));
+
+        $indexResponse = $this->actingAs($this->guruUser)->get(route('guru.rekap-bulanan.index'));
+        $indexResponse->assertOk();
+        $indexResponse->assertSee($this->siswa->nama);
+        $indexResponse->assertDontSee('AAA Siswa Dibatalkan');
+
+        $directResponse = $this->actingAs($this->guruUser)->get(
+            route('guru.siswa.rekap-bulanan', ['siswa' => $canceledSiswa->id])
+        );
+        $directResponse->assertForbidden();
+    }
+
+    /**
+     * Test 17: Agregasi lengkap bulan Desember 2026 (Hadir, Terlambat, Izin, Sakit, Alfa, Total Hari, Total Aktivitas) & kelengkapan profil.
+     */
+    public function test_17_agregasi_desember_2026_dan_kelengkapan_profil_pada_filter(): void
+    {
+        $jurusan = Jurusan::factory()->create(['nama' => 'Rekayasa Perangkat Lunak']);
+        $kelas = Kelas::factory()->create([
+            'jurusan_id' => $jurusan->id,
+            'nama' => 'XII RPL 1',
+        ]);
+        $this->siswa->update([
+            'class_id' => $kelas->id,
+            'nis' => '20260099',
+        ]);
+
+        $periode = PeriodePKL::factory()->create([
+            'nama' => 'PKL Semester Ganjil 2026/2027',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'Aktif',
+        ]);
+        $dudi = Dudi::factory()->create([
+            'nama_perusahaan' => 'CV Solusi Digital Jepara',
+            'hari_operasional' => ['senin', 'selasa', 'rabu', 'kamis', 'jumat'],
+        ]);
+
+        $this->penempatan->update([
+            'periode_pkl_id' => $periode->id,
+            'dudi_id' => $dudi->id,
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'aktif',
+        ]);
+
+        $this->travelTo(\Carbon\Carbon::create(2026, 12, 8, 10, 23, 0, 'Asia/Jakarta'));
+
+        // Dec 1 (Selasa): Hadir
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-01',
+            'status' => 'hadir',
+            'jam_masuk' => '07:50:00',
+            'jam_keluar' => '16:00:00',
+        ]);
+        // Dec 2 (Rabu): Terlambat
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-02',
+            'status' => 'terlambat',
+            'jam_masuk' => '08:25:00',
+            'jam_keluar' => '16:00:00',
+        ]);
+        // Dec 3 (Kamis): Izin disetujui
+        PengajuanKetidakhadiran::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-03',
+            'jenis' => 'izin',
+            'alasan' => 'Keperluan keluarga',
+            'status' => 'disetujui',
+        ]);
+        // Dec 4 (Jumat): Sakit
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-04',
+            'status' => 'sakit',
+        ]);
+        // Dec 7 (Senin): Tidak ada absensi/izin & sudah lewat => 1 Alfa
+        // Dec 8 (Selasa, today): Hadir
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'status' => 'hadir',
+            'jam_masuk' => '07:55:00',
+        ]);
+
+        Aktivitas::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-01',
+            'judul' => 'Perakitan PC',
+        ]);
+        Aktivitas::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'judul' => 'Instalasi Jaringan',
+        ]);
+
+        $service = app(RekapBulananServiceInterface::class);
+        $rekap = $service->getMonthlyRecap($this->siswa->fresh(), 12, 2026, guruId: $this->guru->id);
+
+        $this->assertEquals(2, $rekap['summary_absensi']['hadir']);
+        $this->assertEquals(1, $rekap['summary_absensi']['terlambat']);
+        $this->assertEquals(1, $rekap['summary_absensi']['izin']);
+        $this->assertEquals(1, $rekap['summary_absensi']['sakit']);
+        $this->assertEquals(1, $rekap['summary_absensi']['alfa']);
+        $this->assertEquals(6, $rekap['summary_absensi']['total_hari']);
+        $this->assertEquals(2, $rekap['summary_aktivitas']['total']);
+        $this->assertTrue($rekap['has_absensi']);
+        $this->assertTrue($rekap['has_aktivitas']);
+
+        $response = $this->actingAs($this->guruUser)->get(
+            route('guru.rekap-bulanan.index', [
+                'siswa_id' => $this->siswa->id,
+                'bulan' => 12,
+                'tahun' => 2026,
+            ])
+        );
+
+        $response->assertOk();
+        $response->assertSee('Desember 2026');
+        $response->assertSee('20260099');
+        $response->assertSee('XII RPL 1 (Rekayasa Perangkat Lunak)');
+        $response->assertSee('CV Solusi Digital Jepara');
+        $response->assertSee('PKL Semester Ganjil 2026/2027');
+        $response->assertSee('Tampilkan Rekap');
+        $response->assertDontSee('Belum ada data absensi pada periode ini.');
+        $response->assertDontSee('Belum ada aktivitas pada periode ini.');
+    }
+
+    /**
+     * Test 18: Record absensi menunggu_validasi/ditolak tetap merender status tabel tanpa false empty-state alert.
+     */
+    public function test_18_absensi_ditolak_atau_pending_tidak_memunculkan_pesan_kosong_dan_render_badge(): void
+    {
+        $this->penempatan->update([
+            'tanggal_mulai' => '2026-12-08',
+            'tanggal_selesai' => '2026-12-31',
+        ]);
+
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'status' => 'hadir',
+            'status_validasi' => 'ditolak',
+            'jam_masuk' => '07:50:00',
+        ]);
+
+        $this->travelTo(\Carbon\Carbon::create(2026, 12, 8, 10, 0, 0, 'Asia/Jakarta'));
+
+        $response = $this->actingAs($this->guruUser)->get(
+            route('guru.rekap-bulanan.index', [
+                'siswa_id' => $this->siswa->id,
+                'bulan' => 12,
+                'tahun' => 2026,
+            ])
+        );
+
+        $response->assertOk();
+        $response->assertSee('Ditolak');
+        $response->assertDontSee('Belum ada data absensi pada periode ini.');
+    }
+
+    /**
+     * Test 19: Pindah penempatan pada bulan yang sama menggabungkan seluruh kehadiran dan DUDI rekap tetap konsisten.
+     */
+    public function test_19_dua_penempatan_dalam_bulan_yang_sama_teragregasi_akurat_untuk_guru_dan_dudi(): void
+    {
+        $this->penempatan->update([
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2026-12-02',
+            'status' => 'selesai',
+        ]);
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-01',
+            'status' => 'hadir',
+        ]);
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-02',
+            'status' => 'terlambat',
+        ]);
+
+        $periodeBaru = PeriodePKL::factory()->create([
+            'nama' => 'PKL Lanjutan Desember 2026',
+            'tanggal_mulai' => '2026-12-03',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'Aktif',
+        ]);
+        $dudiBaru = Dudi::factory()->create(['nama_perusahaan' => 'PT Baru Desember']);
+        $penempatanBaru = PenempatanPKL::factory()->create([
+            'periode_pkl_id' => $periodeBaru->id,
+            'guru_id' => $this->guru->id,
+            'dudi_id' => $dudiBaru->id,
+            'siswa_id' => $this->siswa->id,
+            'tanggal_mulai' => '2026-12-03',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'aktif',
+        ]);
+        Absensi::factory()->create([
+            'penempatan_pkl_id' => $penempatanBaru->id,
+            'tanggal' => '2026-12-03',
+            'status' => 'hadir',
+        ]);
+
+        $this->travelTo(\Carbon\Carbon::create(2026, 12, 4, 10, 0, 0, 'Asia/Jakarta'));
+
+        $service = app(RekapBulananServiceInterface::class);
+        $rekap = $service->getMonthlyRecap($this->siswa, 12, 2026, guruId: $this->guru->id);
+
+        $this->assertEquals(2, $rekap['summary_absensi']['hadir']);
+        $this->assertEquals(1, $rekap['summary_absensi']['terlambat']);
+        $this->assertEquals(3, $rekap['summary_absensi']['total_hari']);
+        $this->assertSame($penempatanBaru->id, $rekap['penempatan']?->id);
+
+        $dudiResponse = $this->actingAs($this->dudiUser)->get(
+            route('dudi.rekap-bulanan.index', [
+                'siswa_id' => $this->siswa->id,
+                'bulan' => 12,
+                'tahun' => 2026,
+            ])
+        );
+        $dudiResponse->assertOk();
+        $dudiResponse->assertSee('Desember 2026');
+        $dudiResponse->assertSee($this->guru->nama);
     }
 }

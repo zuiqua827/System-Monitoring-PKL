@@ -72,16 +72,22 @@ class SiswaPolicy
                 return false;
             }
 
-            return $siswa->penempatan()->where('guru_id', $guru->id)->exists();
+            return $siswa->penempatan()
+                ->where('guru_id', $guru->id)
+                ->where('status', '!=', 'dibatalkan')
+                ->exists();
         }
 
         if ($user->hasRole('DUDI')) {
-            $dudi = $user->dudi;
+            $dudi = $user->getEffectiveDudi() ?? $user->dudi;
             if ($dudi === null) {
                 return false;
             }
 
-            return $siswa->penempatan()->where('dudi_id', $dudi->id)->exists();
+            return $siswa->penempatan()
+                ->where('dudi_id', $dudi->id)
+                ->where('status', '!=', 'dibatalkan')
+                ->exists();
         }
 
         return false;

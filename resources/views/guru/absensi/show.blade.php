@@ -23,12 +23,32 @@
             </a>
         </div>
 
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+        @if($errors->any())
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800 shadow-sm">
+                <ul class="list-disc ps-5 space-y-1">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         {{-- Informasi Absensi --}}
         <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
             <div class="border-b border-slate-100 px-6 py-5">
                 <h3 class="text-base font-bold text-slate-900">Detail Absensi</h3>
             </div>
-            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-2">
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Siswa</p>
                     <p class="mt-1 text-sm font-semibold text-slate-900">{{ $absensi->penempatanPKL?->siswa?->nama ?? '-' }}</p>
@@ -113,13 +133,13 @@
             <div class="p-6">
                 <form method="POST" action="{{ route('guru.absensi.verify', $absensi->id) }}" class="space-y-4">
                     @csrf
-                    <div class="grid gap-4 sm:grid-cols-1 sm:grid-cols-2">
+                    <div class="grid gap-4 sm:grid-cols-2">
                         <div>
                             <label for="status" class="block text-sm font-semibold text-slate-700">Ubah Status <span class="text-red-500">*</span></label>
                             <select id="status" name="status" required
                                     class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                                 @foreach(AbsensiStatus::cases() as $status)
-                                    <option value="{{ $status->value }}" {{ $absensi->status == $status->value ? 'selected' : '' }}>
+                                    <option value="{{ $status->value }}" {{ old('status', $absensi->status) === $status->value ? 'selected' : '' }}>
                                         {{ $status->label() }}
                                     </option>
                                 @endforeach

@@ -1,6 +1,7 @@
 @php
     /**
      * @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $aktivitasList
+     * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\PeriodePKL> $periodes
      */
 @endphp
 
@@ -49,8 +50,8 @@
                 <div>
                     <select name="periode_id" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">Semua Periode</option>
-                        @foreach(\App\Models\PeriodePKL::orderBy('created_at','desc')->get() as $p)
-                            <option value="{{ $p->id }}" {{ request('periode_id') == $p->id ? 'selected' : '' }}>{{ $p->nama }}</option>
+                        @foreach($periodes as $p)
+                            <option value="{{ $p->id }}" {{ (string) request('periode_id') === (string) $p->id ? 'selected' : '' }}>{{ $p->nama }}</option>
                         @endforeach
                     </select>
                 </div>

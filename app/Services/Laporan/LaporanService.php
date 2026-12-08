@@ -51,28 +51,21 @@ class LaporanService implements LaporanServiceInterface
 
     public function getAdminAbsensiReport(array $filters): array
     {
-        return [
-            'data' => $this->laporanRepository->getAbsensiReport($filters),
-            'stats' => $this->laporanRepository->getAbsensiSummaryStats($filters)
-        ];
+        return $this->laporanRepository->getAbsensiReportWithStats($filters);
     }
 
     public function getGuruAbsensiReport(int $guruId, array $filters): array
     {
         $filters['guru_id'] = $guruId;
-        return [
-            'data' => $this->laporanRepository->getAbsensiReport($filters),
-            'stats' => $this->laporanRepository->getAbsensiSummaryStats($filters)
-        ];
+
+        return $this->laporanRepository->getAbsensiReportWithStats($filters);
     }
 
     public function getDudiAbsensiReport(int $dudiId, array $filters): array
     {
         $filters['dudi_id'] = $dudiId;
-        return [
-            'data' => $this->laporanRepository->getAbsensiReport($filters),
-            'stats' => $this->laporanRepository->getAbsensiSummaryStats($filters)
-        ];
+
+        return $this->laporanRepository->getAbsensiReportWithStats($filters);
     }
 
     public function getAdminAbsensiPdfReport(array $filters): array

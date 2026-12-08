@@ -44,10 +44,14 @@ class AktivitasPolicy
      */
     public function view(User $user, Aktivitas $aktivitas): bool
     {
-        // Guru can only view aktivitas of students under their guidance
+        // Guru can only view aktivitas of non-canceled students under their guidance
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
-            return $guru !== null && $aktivitas->penempatanPKL?->guru_id === $guru->id;
+            $penempatan = $aktivitas->penempatanPKL;
+            return $guru !== null
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penempatan->guru_id === $guru->id;
         }
 
         // Siswa can only view own aktivitas

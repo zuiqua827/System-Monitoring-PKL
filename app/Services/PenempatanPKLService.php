@@ -67,6 +67,20 @@ public function getPaginated(
     /**
      * {@inheritDoc}
      */
+    public function getGuruLocationPaginated(
+        int $guruId,
+        ?string $keyword = null,
+        string $sortBy = 'created_at',
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        ?string $status = null,
+    ): LengthAwarePaginator {
+        return $this->penempatanPklRepository->searchByGuru($guruId, $keyword, $sortBy, $sortDirection, $perPage, $status);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function findOrFail(int $id): PenempatanPKL
     {
         /** @var PenempatanPKL|null $penempatanPkl */

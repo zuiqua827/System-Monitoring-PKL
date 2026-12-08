@@ -61,8 +61,8 @@ class LaporanRepository implements LaporanRepositoryInterface
             });
         }
 
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+
         return $query->paginate($perPage);
     }
 
@@ -121,9 +121,23 @@ class LaporanRepository implements LaporanRepositoryInterface
     public function getAbsensiReport(array $filters): LengthAwarePaginator|Collection
     {
         $data = $this->getAbsensiService()->getLaporanAbsensiData($filters);
-        $records = $data['records'];
 
-        $perPage = (int) ($filters['per_page'] ?? 15);
+        return $this->paginateAbsensiRecords($data['records'], $filters);
+    }
+
+    public function getAbsensiReportWithStats(array $filters): array
+    {
+        $data = $this->getAbsensiService()->getLaporanAbsensiData($filters);
+
+        return [
+            'data' => $this->paginateAbsensiRecords($data['records'], $filters),
+            'stats' => $data['stats'],
+        ];
+    }
+
+    private function paginateAbsensiRecords(\Illuminate\Support\Collection $records, array $filters): LengthAwarePaginator
+    {
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
         $currentItems = $records->slice(($currentPage - 1) * $perPage, $perPage)->values();
 
@@ -444,10 +458,10 @@ class LaporanRepository implements LaporanRepositoryInterface
 
         $this->applyAktivitasFilters($query, $filters);
 
-        $query->orderBy('tanggal', 'desc');
+        $query->orderBy('tanggal', 'desc')->orderByDesc('id');
 
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+
         return $query->paginate($perPage);
     }
 
@@ -457,13 +471,13 @@ class LaporanRepository implements LaporanRepositoryInterface
 
         $this->applyAktivitasFilters($query, $filters);
 
-        $stats = $query->selectRaw('
+        $stats = $query->selectRaw("
             COUNT(DISTINCT penempatan_pkl_id) as total_siswa,
             COUNT(*) as total_aktivitas,
-            SUM(CASE WHEN status = "menunggu_validasi" THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN status = "disetujui" THEN 1 ELSE 0 END) as approved,
-            SUM(CASE WHEN status = "ditolak" THEN 1 ELSE 0 END) as rejected
-        ')->first();
+            SUM(CASE WHEN status = 'menunggu_validasi' THEN 1 ELSE 0 END) as pending,
+            SUM(CASE WHEN status = 'disetujui' THEN 1 ELSE 0 END) as approved,
+            SUM(CASE WHEN status = 'ditolak' THEN 1 ELSE 0 END) as rejected
+        ")->first();
 
         if (!$stats) {
             return [
@@ -573,9 +587,10 @@ class LaporanRepository implements LaporanRepositoryInterface
 
         if (!empty($filters['status'])) {
             $statusLabel = match(strtolower((string) $filters['status'])) {
-                'pending' => 'Menunggu Validasi',
-                'approved' => 'Disetujui',
-                'rejected' => 'Ditolak',
+                'pending', 'menunggu_validasi' => 'Menunggu Validasi',
+                'approved', 'disetujui' => 'Disetujui',
+                'rejected', 'ditolak' => 'Ditolak',
+                'draft' => 'Draft',
                 default => ucfirst((string) $filters['status']),
             };
             $summary[] = [
@@ -592,6 +607,7 @@ class LaporanRepository implements LaporanRepositoryInterface
     private function applyAktivitasFilters($query, array $filters): void
     {
         $query->whereHas('penempatanPKL', function ($q) use ($filters) {
+            $q->where('status', '!=', 'dibatalkan');
             if (!empty($filters['guru_id'])) {
                 $q->where('guru_id', $filters['guru_id']);
             }
@@ -623,7 +639,13 @@ class LaporanRepository implements LaporanRepositoryInterface
             $query->whereDate('tanggal', '<=', $filters['tanggal_akhir']);
         }
         if (!empty($filters['status'])) {
-            $query->where('status', $filters['status']);
+            $normalizedStatus = match(strtolower((string) $filters['status'])) {
+                'pending' => 'menunggu_validasi',
+                'approved' => 'disetujui',
+                'rejected' => 'ditolak',
+                default => (string) $filters['status'],
+            };
+            $query->where('status', $normalizedStatus);
         }
     }
 

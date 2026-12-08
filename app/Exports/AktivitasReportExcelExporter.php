@@ -59,6 +59,15 @@ final class AktivitasReportExcelExporter
         $query->chunk(500, function ($records) use ($writer, &$number): void {
             foreach ($records as $aktivitas) {
                 $penempatan = $aktivitas->penempatanPKL;
+                $jamMulai = $aktivitas->jam_mulai ?? $aktivitas->waktu_mulai ?? null;
+                $jamSelesai = $aktivitas->jam_selesai ?? $aktivitas->waktu_selesai ?? null;
+                $statusLabel = \App\Enums\AktivitasStatus::tryFrom((string) $aktivitas->status)?->label()
+                    ?? match (strtolower((string) $aktivitas->status)) {
+                        'pending', 'menunggu_validasi' => 'Menunggu Validasi',
+                        'approved', 'disetujui' => 'Disetujui',
+                        'rejected', 'ditolak' => 'Ditolak',
+                        default => ucfirst((string) $aktivitas->status),
+                    };
 
                 $writer->addRow($this->row([
                     'No' => $number++,
@@ -70,16 +79,29 @@ final class AktivitasReportExcelExporter
                     'DUDI' => $penempatan?->dudi?->nama_perusahaan ?? '-',
                     'Guru Pembimbing' => $penempatan?->guru?->nama ?? '-',
                     'Periode PKL' => $penempatan?->periodePKL?->nama ?? '-',
-                    'Jam Mulai' => $aktivitas->waktu_mulai?->format('H:i') ?? '-',
-                    'Jam Selesai' => $aktivitas->waktu_selesai?->format('H:i') ?? '-',
-                    'Judul Aktivitas' => $aktivitas->judul_aktivitas ?? '-',
+                    'Jam Mulai' => $this->formatTime($jamMulai),
+                    'Jam Selesai' => $this->formatTime($jamSelesai),
+                    'Judul Aktivitas' => $aktivitas->judul ?? $aktivitas->judul_aktivitas ?? '-',
                     'Deskripsi' => $aktivitas->deskripsi ?? '-',
-                    'Status Aktivitas' => ucfirst($aktivitas->status),
+                    'Status Aktivitas' => $statusLabel,
                 ]));
             }
         });
 
         $writer->close();
+    }
+
+    private function formatTime(mixed $time): string
+    {
+        if ($time === null || $time === '') {
+            return '-';
+        }
+
+        if ($time instanceof \DateTimeInterface) {
+            return $time->format('H:i');
+        }
+
+        return substr((string) $time, 0, 5);
     }
 
     /** @return array<string, int|string> */

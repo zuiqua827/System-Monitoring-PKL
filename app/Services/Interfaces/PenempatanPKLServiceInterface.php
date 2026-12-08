@@ -45,6 +45,20 @@ public function getPaginated(
     ): LengthAwarePaginator;
 
     /**
+     * Get paginated non-deleted, non-canceled placements for Guru WFO/WFH location management.
+     *
+     * @return LengthAwarePaginator<int, PenempatanPKL>
+     */
+    public function getGuruLocationPaginated(
+        int $guruId,
+        ?string $keyword = null,
+        string $sortBy = 'created_at',
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        ?string $status = null,
+    ): LengthAwarePaginator;
+
+    /**
      * Find a penempatan PKL by ID.
      */
     public function findOrFail(int $id): PenempatanPKL;

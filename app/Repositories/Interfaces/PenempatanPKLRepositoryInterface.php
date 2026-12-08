@@ -45,6 +45,20 @@ public function search(
     ): LengthAwarePaginator;
 
     /**
+     * Search non-deleted, non-canceled penempatan by Guru.
+     *
+     * @return LengthAwarePaginator<int, PenempatanPKL>
+     */
+    public function searchByGuru(
+        int $guruId,
+        ?string $keyword = null,
+        string $sortBy = 'created_at',
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        ?string $status = null,
+    ): LengthAwarePaginator;
+
+    /**
      * Get all penempatan including trashed records.
      *
      * @return Collection<int, PenempatanPKL>

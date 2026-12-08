@@ -5,21 +5,17 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Guru;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\ValidateAktivitasRequest;
-use App\Models\Aktivitas;
+use App\Models\PeriodePKL;
 use App\Services\Interfaces\AktivitasServiceInterface;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
- * Controller for Guru Aktivitas features.
+ * Controller for Guru Aktivitas monitoring features.
  *
  * Guru can:
  * - View aktivitas of students under their guidance
- * - Validate (approve/reject) aktivitas
  * - Cannot edit/delete aktivitas content
  */
 class AktivitasController extends Controller
@@ -53,7 +49,9 @@ class AktivitasController extends Controller
             'per_page' => (int) $request->query('per_page', '15'),
         ]);
 
-        return view('guru.aktivitas.index', compact('aktivitasList'));
+        $periodes = PeriodePKL::query()->orderByDesc('created_at')->get();
+
+        return view('guru.aktivitas.index', compact('aktivitasList', 'periodes'));
     }
 
     /**
@@ -63,17 +61,17 @@ class AktivitasController extends Controller
     {
         $aktivitas = $this->aktivitasService->findOrFail($id);
 
-        $this->authorize('view', $aktivitas);
-
         $aktivitas->load([
-            'penempatanPKL.siswa',
+            'penempatanPKL.siswa.kelas.jurusan',
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
             'validatedBy',
+            'approvedBy',
         ]);
+
+        $this->authorize('view', $aktivitas);
 
         return view('guru.aktivitas.show', compact('aktivitas'));
     }
-
 }

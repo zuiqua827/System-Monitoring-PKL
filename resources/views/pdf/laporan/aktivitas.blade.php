@@ -189,17 +189,18 @@
                     <td>{{ $item->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</td>
                     <td>{{ $item->penempatanPKL?->guru?->nama ?? '-' }}</td>
                     <td>{{ $item->penempatanPKL?->periodePKL?->nama ?? '-' }}</td>
-                    <td class="center">{{ $item->waktu_mulai ? \Carbon\Carbon::parse($item->waktu_mulai)->format('H:i') : '-' }}</td>
-                    <td class="center">{{ $item->waktu_selesai ? \Carbon\Carbon::parse($item->waktu_selesai)->format('H:i') : '-' }}</td>
-                    <td>{{ $item->judul_aktivitas ?? '-' }}</td>
+                    <td class="center">{{ ($item->jam_mulai ?? $item->waktu_mulai) ? \Carbon\Carbon::parse((string) ($item->jam_mulai ?? $item->waktu_mulai))->format('H:i') : '-' }}</td>
+                    <td class="center">{{ ($item->jam_selesai ?? $item->waktu_selesai) ? \Carbon\Carbon::parse((string) ($item->jam_selesai ?? $item->waktu_selesai))->format('H:i') : '-' }}</td>
+                    <td>{{ $item->judul ?? $item->judul_aktivitas ?? '-' }}</td>
                     <td>{{ $item->deskripsi ?? '-' }}</td>
                     <td class="center">
                         @php
-                            $statusLabel = match(strtolower($item->status)) {
-                                'pending' => 'Menunggu',
-                                'approved' => 'Disetujui',
-                                'rejected' => 'Ditolak',
-                                default => ucfirst($item->status)
+                            $statusLabel = match(strtolower((string) $item->status)) {
+                                'pending', 'menunggu_validasi' => 'Menunggu',
+                                'approved', 'disetujui' => 'Disetujui',
+                                'rejected', 'ditolak' => 'Ditolak',
+                                'draft' => 'Draft',
+                                default => ucfirst((string) $item->status)
                             };
                         @endphp
                         {{ $statusLabel }}

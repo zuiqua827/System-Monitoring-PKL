@@ -43,6 +43,14 @@ interface LaporanRepositoryInterface
     public function getSiswaPdfFilterSummary(array $filters): array;
     
     public function getAbsensiReport(array $filters): LengthAwarePaginator|Collection;
+
+    /**
+     * Get both paginated absensi records and summary stats in one calculation pass.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{data: LengthAwarePaginator|Collection, stats: array<string, int>}
+     */
+    public function getAbsensiReportWithStats(array $filters): array;
     
     public function getAbsensiSummaryStats(array $filters): array;
 

@@ -27,8 +27,14 @@
             </div>
         </div>
 
+        @if(session('error'))
+            <div class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
         {{-- Summary Cards --}}
-        <div class="mb-6 grid gap-4 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card-sm text-center">
                 <p class="text-xs font-semibold text-slate-500 uppercase">Total Siswa</p>
                 <p class="mt-1 text-2xl font-bold text-slate-900">{{ number_format($stats['total_siswa'] ?? 0) }}</p>
@@ -54,7 +60,7 @@
         {{-- Filter Form --}}
         <div class="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm">
             <form action="{{ route('guru.laporan.aktivitas') }}" method="GET">
-                <div class="grid gap-4 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     <div>
                         <label for="periode_id" class="block text-xs font-semibold text-slate-700">Periode</label>
                         <select name="periode_id" id="periode_id" class="mt-1 block w-full rounded-xl border-slate-200 text-sm focus:border-violet-500 focus:ring-violet-500">
@@ -90,9 +96,10 @@
                         <label for="status" class="block text-xs font-semibold text-slate-700">Status</label>
                         <select name="status" id="status" class="mt-1 block w-full rounded-xl border-slate-200 text-sm focus:border-violet-500 focus:ring-violet-500">
                             <option value="">Semua Status</option>
-                            <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending / Menunggu</option>
-                            <option value="approved" {{ request('status') == 'approved' ? 'selected' : '' }}>Approved / Disetujui</option>
-                            <option value="rejected" {{ request('status') == 'rejected' ? 'selected' : '' }}>Rejected / Ditolak</option>
+                            <option value="menunggu_validasi" {{ in_array(request('status'), ['menunggu_validasi', 'pending'], true) ? 'selected' : '' }}>Menunggu Validasi</option>
+                            <option value="disetujui" {{ in_array(request('status'), ['disetujui', 'approved'], true) ? 'selected' : '' }}>Disetujui</option>
+                            <option value="ditolak" {{ in_array(request('status'), ['ditolak', 'rejected'], true) ? 'selected' : '' }}>Ditolak</option>
+                            <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
                         </select>
                     </div>
                     <div>
@@ -132,9 +139,12 @@
                                     {{ $aktivitas->firstItem() + $index }}
                                 </td>
                                 <td class="px-6 py-4">
+                                    @php
+                                        $jurusanKode = $item->penempatanPKL?->siswa?->kelas?->jurusan?->kode ?: $item->penempatanPKL?->siswa?->kelas?->jurusan?->nama;
+                                    @endphp
                                     <p class="font-bold text-slate-900">{{ $item->penempatanPKL->siswa->nama ?? '-' }}</p>
-                                    <p class="text-xs text-slate-500">NIS: {{ $item->penempatanPKL->siswa->nis ?? '-' }}</p>
-                                    <p class="mt-1 text-xs font-medium text-violet-600">{{ $item->penempatanPKL->siswa->kelas->nama ?? '-' }} - {{ $item->penempatanPKL->siswa->kelas->jurusan->singkatan ?? '-' }}</p>
+                                    <p class="text-xs text-slate-500">NIS: {{ $item->penempatanPKL->siswa->nis ?: '-' }}</p>
+                                    <p class="mt-1 text-xs font-medium text-violet-600">{{ $item->penempatanPKL->siswa->kelas->nama ?? '-' }}@if($jurusanKode) - {{ $jurusanKode }}@endif</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
                                     <p class="font-semibold">{{ $item->penempatanPKL->dudi->nama_perusahaan ?? '-' }}</p>
@@ -151,15 +161,23 @@
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm">
                                     @php
-                                        $statusClass = match(strtolower($item->status)) {
-                                            'pending' => 'bg-amber-50 text-amber-700 ring-amber-200',
-                                            'approved' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-                                            'rejected' => 'bg-red-50 text-red-700 ring-red-200',
+                                        $statusNormalized = strtolower((string) $item->status);
+                                        $statusClass = match($statusNormalized) {
+                                            'pending', 'menunggu_validasi' => 'bg-amber-50 text-amber-700 ring-amber-200',
+                                            'approved', 'disetujui' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+                                            'rejected', 'ditolak' => 'bg-red-50 text-red-700 ring-red-200',
                                             default => 'bg-slate-50 text-slate-700 ring-slate-200'
                                         };
+                                        $statusLabel = \App\Enums\AktivitasStatus::tryFrom($statusNormalized)?->label()
+                                            ?? match($statusNormalized) {
+                                                'pending' => 'Menunggu Validasi',
+                                                'approved' => 'Disetujui',
+                                                'rejected' => 'Ditolak',
+                                                default => ucfirst($statusNormalized),
+                                            };
                                     @endphp
                                     <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-semibold ring-1 ring-inset {{ $statusClass }}">
-                                        {{ ucfirst($item->status) }}
+                                        {{ $statusLabel }}
                                     </span>
                                 </td>
                             </tr>

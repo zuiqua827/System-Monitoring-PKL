@@ -304,15 +304,19 @@ class DashboardRepository implements DashboardRepositoryInterface
 
     public function countAbsensiHariIniByGuru(int $guruId): int
     {
-        return Absensi::whereDate('tanggal', today())
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+        $today = \Illuminate\Support\Carbon::today((string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta')));
+
+        return Absensi::whereDate('tanggal', $today)
+            ->whereNotIn('status', ['alpha', 'alfa'])
+            ->where('status_validasi', '!=', 'ditolak')
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
     public function countAktivitasMenungguValidasiByGuru(int $guruId): int
     {
         return Aktivitas::where('status', 'menunggu_validasi')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
@@ -326,11 +330,13 @@ class DashboardRepository implements DashboardRepositoryInterface
     /** @return list<array<string, int|string>> */
     public function getKehadiran7HariByGuru(int $guruId): array
     {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $results = [];
         for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i);
+            $date = \Illuminate\Support\Carbon::today($timezone)->subDays($i);
             $stats = Absensi::whereDate('tanggal', $date)
-                ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+                ->where('status_validasi', '!=', 'ditolak')
+                ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
                 ->selectRaw("
                     COUNT(*) as total,
                     SUM(CASE WHEN status = 'hadir' THEN 1 ELSE 0 END) as hadir,
@@ -349,7 +355,7 @@ class DashboardRepository implements DashboardRepositoryInterface
     /** @return array<string, int> */
     public function getStatusAktivitasByGuru(int $guruId): array
     {
-        $stats = Aktivitas::whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+        $stats = Aktivitas::whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->selectRaw("
                 SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft,
                 SUM(CASE WHEN status = 'menunggu_validasi' THEN 1 ELSE 0 END) as menunggu,

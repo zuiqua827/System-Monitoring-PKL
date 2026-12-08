@@ -1,9 +1,9 @@
 @php
     /**
      * @var \Illuminate\Contracts\Pagination\LengthAwarePaginator $absensis
+     * @var \Illuminate\Database\Eloquent\Collection<int, \App\Models\PeriodePKL> $periodes
      */
     use App\Enums\AbsensiStatus;
-    use App\Models\PeriodePKL;
 @endphp
 
 @extends('layouts.app')
@@ -13,6 +13,16 @@
 @section('content')
 <div class="px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-7xl space-y-6">
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                {{ session('error') }}
+            </div>
+        @endif
 
 
         {{-- Header --}}
@@ -56,8 +66,8 @@
                 <div>
                     <select name="periode_id" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">Semua Periode</option>
-                        @foreach(PeriodePKL::orderBy('created_at', 'desc')->get() as $periode)
-                            <option value="{{ $periode->id }}" {{ request('periode_id') == $periode->id ? 'selected' : '' }}>
+                        @foreach($periodes as $periode)
+                            <option value="{{ $periode->id }}" {{ (string) request('periode_id') === (string) $periode->id ? 'selected' : '' }}>
                                 {{ $periode->nama }}
                             </option>
                         @endforeach

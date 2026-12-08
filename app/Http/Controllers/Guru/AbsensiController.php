@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Guru;
 
 use App\Http\Controllers\Controller;
-use App\Models\Absensi;
+use App\Models\PeriodePKL;
 use App\Services\Interfaces\AbsensiServiceInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,7 +47,9 @@ class AbsensiController extends Controller
             'per_page' => (int) $request->query('per_page', '15'),
         ]);
 
-        return view('guru.absensi.index', compact('absensis'));
+        $periodes = PeriodePKL::query()->orderByDesc('created_at')->get();
+
+        return view('guru.absensi.index', compact('absensis', 'periodes'));
     }
 
     /**
@@ -57,27 +59,15 @@ class AbsensiController extends Controller
     {
         $absensi = $this->absensiService->findOrFail($id);
 
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        /** @var \App\Models\Guru|null $guru */
-        $guru = $user->guru;
-
-        if ($guru === null) {
-            abort(403, 'Data guru tidak ditemukan.');
-        }
-
-        // Ensure guru only sees absensi of their own bimbingan
-        if ($absensi->penempatanPKL->guru_id !== $guru->id) {
-            abort(403, 'Anda tidak berhak melihat absensi ini.');
-        }
-
         $absensi->load([
-            'penempatanPKL.siswa',
+            'penempatanPKL.siswa.kelas.jurusan',
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
+            'validatedBy',
         ]);
+
+        $this->authorize('view', $absensi);
 
         return view('guru.absensi.show', compact('absensi'));
     }

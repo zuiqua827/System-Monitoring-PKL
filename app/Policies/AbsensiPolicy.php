@@ -51,22 +51,26 @@ class AbsensiPolicy
      */
     public function view(User $user, Absensi $absensi): bool
     {
-        // Guru can only view absensi of students under their guidance
+        // Guru can only view absensi of non-canceled students under their guidance
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
-            return $guru !== null && $absensi->penempatanPKL->guru_id === $guru->id;
+            $penempatan = $absensi->penempatanPKL;
+            return $guru !== null
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penempatan->guru_id === $guru->id;
         }
 
         // Siswa can only view their own absensi
         if ($user->hasRole('Siswa')) {
             $siswa = $user->siswa;
-            return $siswa !== null && $absensi->penempatanPKL->siswa_id === $siswa->id;
+            return $siswa !== null && $absensi->penempatanPKL?->siswa_id === $siswa->id;
         }
 
         // DUDI can only view absensi of students in their company (primary or mentor)
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
-            return $dudi !== null && $absensi->penempatanPKL->dudi_id === $dudi->id;
+            return $dudi !== null && $absensi->penempatanPKL?->dudi_id === $dudi->id;
         }
 
         return $user->hasPermissionTo('absensi.view');
@@ -129,15 +133,16 @@ class AbsensiPolicy
 
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
-            if ($guru !== null) {
-                return $absensi->penempatanPKL->guru_id === $guru->id;
+            $penempatan = $absensi->penempatanPKL;
+            if ($guru !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                return $penempatan->guru_id === $guru->id;
             }
         }
 
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
             if ($dudi !== null) {
-                return $absensi->penempatanPKL->dudi_id === $dudi->id;
+                return $absensi->penempatanPKL?->dudi_id === $dudi->id;
             }
         }
 

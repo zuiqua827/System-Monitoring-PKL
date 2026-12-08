@@ -517,19 +517,25 @@ class AbsensiService extends Service implements AbsensiServiceInterface
     {
         /** @var Absensi $updated */
         $updated = $this->transaction(function () use ($absensi, $data): Model {
-            $oldValues = $absensi->only(['status', 'keterangan']);
+            $oldValues = $absensi->only(['status', 'keterangan', 'status_validasi']);
+
+            $status = $data['status'] ?? $absensi->status;
+            $validatorId = \Illuminate\Support\Facades\Auth::id();
 
             /** @var Absensi $saved */
             $saved = $this->absensiRepository->update($absensi, [
-                'status' => $data['status'] ?? $absensi->status,
+                'status' => $status,
                 'keterangan' => $data['keterangan'] ?? $absensi->keterangan,
+                'status_validasi' => StatusValidasi::DISETUJUI->value,
+                'validated_by' => $validatorId ?? $absensi->validated_by,
+                'validated_at' => now(),
             ]);
 
             $this->recordAuditLog(
                 'absensi.guru_verify',
                 $saved,
                 $oldValues,
-                $saved->only(['status', 'keterangan']),
+                $saved->only(['status', 'keterangan', 'status_validasi']),
             );
 
             return $saved;

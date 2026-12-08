@@ -130,7 +130,8 @@ class PenempatanPKLPolicy
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
             if ($guru !== null) {
-                return $penempatanPkl->guru_id === $guru->id;
+                return $penempatanPkl->guru_id === $guru->id
+                    && $penempatanPkl->status !== 'dibatalkan';
             }
         }
 

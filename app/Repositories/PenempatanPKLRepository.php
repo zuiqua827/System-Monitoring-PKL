@@ -121,6 +121,44 @@ class PenempatanPKLRepository extends EloquentRepository implements PenempatanPK
             ->paginate(min(max($perPage, 1), 100));
     }
 
+    public function searchByGuru(
+        int $guruId,
+        ?string $keyword = null,
+        string $sortBy = 'created_at',
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        ?string $status = null,
+    ): LengthAwarePaginator {
+        $query = $this->newQuery()
+            ->with(['siswa.kelas.jurusan', 'guru', 'dudi', 'periodePKL'])
+            ->where('guru_id', $guruId)
+            ->where('status', '!=', 'dibatalkan');
+
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        if ($keyword !== null && $keyword !== '') {
+            $query->where(function ($q) use ($keyword): void {
+                $q->whereHas('siswa', function ($sq) use ($keyword): void {
+                    $sq->where('nama', 'like', "%{$keyword}%")
+                        ->orWhere('nis', 'like', "%{$keyword}%");
+                })->orWhereHas('dudi', function ($dq) use ($keyword): void {
+                    $dq->where('nama_perusahaan', 'like', "%{$keyword}%");
+                });
+            });
+        }
+
+        $allowedSorts = ['created_at', 'status'];
+        $sortBy = in_array($sortBy, $allowedSorts, true) ? $sortBy : 'created_at';
+        $sortDirection = in_array($sortDirection, ['asc', 'desc'], true) ? $sortDirection : 'desc';
+
+        return $query
+            ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
+            ->paginate(min(max($perPage, 1), 100));
+    }
+
     /**
      * {@inheritDoc}
      */

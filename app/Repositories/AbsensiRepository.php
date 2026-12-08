@@ -81,6 +81,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -319,6 +320,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -344,7 +346,8 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
                 'penempatanPKL.periodePKL',
             ])
             ->whereHas('penempatanPKL', function ($q) use ($guruId): void {
-                $q->where('guru_id', $guruId);
+                $q->where('guru_id', $guruId)
+                    ->where('status', '!=', 'dibatalkan');
             });
 
         if ($keyword !== null && $keyword !== '') {
@@ -379,6 +382,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 

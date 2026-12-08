@@ -36,13 +36,13 @@ class PenempatanLocationController extends Controller
             abort(403, 'Data guru tidak ditemukan.');
         }
 
-        $penempatanPkls = $this->penempatanPklService->getPaginated(
-            keyword: is_string($request->query('search')) ? $request->query('search') : null,
+        $penempatanPkls = $this->penempatanPklService->getGuruLocationPaginated(
+            guruId: $guru->id,
+            keyword: is_string($request->query('search')) ? trim((string) $request->query('search')) : null,
             sortBy: 'created_at',
             sortDirection: 'desc',
             perPage: 15,
-            guruId: $guru->id,
-            status: is_string($request->query('status')) ? $request->query('status') : null,
+            status: is_string($request->query('status')) ? trim((string) $request->query('status')) : null,
         );
 
         return view('guru.penempatan-pkl.index', compact('penempatanPkls'));

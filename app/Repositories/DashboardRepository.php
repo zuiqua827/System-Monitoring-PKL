@@ -319,7 +319,7 @@ class DashboardRepository implements DashboardRepositoryInterface
     public function countPenilaianDraftByGuru(int $guruId): int
     {
         return Penilaian::where('status', 'draft')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
@@ -366,14 +366,15 @@ class DashboardRepository implements DashboardRepositoryInterface
         ];
     }
 
-    /** @return array<int, array<string, float|string>> */
+    /** @return array<int, array<string, int|float|string>> */
     public function getNilaiSiswaByGuru(int $guruId): array
     {
         return Penilaian::where('status', 'final')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->with('penempatanPKL.siswa')
             ->get()
             ->map(fn ($p) => [
+                'id' => $p->id,
                 'nama_siswa' => $p->penempatanPKL->siswa->nama ?? 'Unknown',
                 'nilai_akhir' => (float) ($p->nilai_akhir ?? 0),
                 'predikat' => $p->predikat ?? '-',

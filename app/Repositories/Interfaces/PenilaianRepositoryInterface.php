@@ -43,6 +43,32 @@ interface PenilaianRepositoryInterface extends BaseRepositoryInterface
         int $perPage = 15,
     ): LengthAwarePaginator;
 
+    /**
+     * Get paginated placement monitoring records (including ungraded students) for a guru.
+     *
+     * @return LengthAwarePaginator<int, \App\Models\PenempatanPKL>
+     */
+    public function getGuruPlacementMonitorPaginated(
+        int $guruId,
+        ?string $keyword = null,
+        ?string $status = null,
+        ?int $periodeId = null,
+        string $sortBy = 'created_at',
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+    ): LengthAwarePaginator;
+
+    /**
+     * Get grading summary statistics across all non-canceled placements under a guru.
+     *
+     * @return array{total_siswa: int, sudah_dinilai: int, final: int, draft: int, belum_dinilai: int}
+     */
+    public function getGuruPenilaianStats(
+        int $guruId,
+        ?string $keyword = null,
+        ?int $periodeId = null,
+    ): array;
+
 /**
      * Get penilaian paginated by DUDI (penilaian of students under this dudi).
      *

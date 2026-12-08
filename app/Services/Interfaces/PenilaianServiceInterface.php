@@ -29,6 +29,22 @@ interface PenilaianServiceInterface
     public function getGuruPenilaianPaginated(int $guruId, array $filters = []): LengthAwarePaginator;
 
     /**
+     * Get paginated placement monitoring records (including ungraded students) for a Guru.
+     *
+     * @param array<string, mixed> $filters
+     * @return LengthAwarePaginator<int, \App\Models\PenempatanPKL>
+     */
+    public function getGuruPlacementMonitorPaginated(int $guruId, array $filters = []): LengthAwarePaginator;
+
+    /**
+     * Get grading summary statistics across non-canceled placements under a Guru.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{total_siswa: int, sudah_dinilai: int, final: int, draft: int, belum_dinilai: int}
+     */
+    public function getGuruPenilaianStats(int $guruId, array $filters = []): array;
+
+    /**
      * Get paginated penilaian for a DUDI's students.
      *
      * @param array<string, mixed> $filters

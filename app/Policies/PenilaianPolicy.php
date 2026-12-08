@@ -51,11 +51,12 @@ class PenilaianPolicy
                 return false;
             }
 
-            // Guru can view penilaian of students under their guidance
+            // Guru can view penilaian of non-canceled students under their guidance
             if ($user->hasRole('Guru')) {
                 $guru = $user->guru;
-                if ($guru !== null) {
-                    return $penilaian->penempatanPKL?->guru_id === $guru->id;
+                $penempatan = $penilaian->penempatanPKL;
+                if ($guru !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                    return $penempatan->guru_id === $guru->id;
                 }
                 return false;
             }
@@ -170,8 +171,14 @@ class PenilaianPolicy
 
         if ($user->hasRole('Guru')) {
             $guru = $user->guru;
-            if ($guru !== null && $penilaian->penempatanPKL !== null) {
-                return $penilaian->penempatanPKL->guru_id === $guru->id;
+            $penempatan = $penilaian->penempatanPKL;
+            if (
+                $guru !== null
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penilaian->status === 'final'
+            ) {
+                return $penempatan->guru_id === $guru->id;
             }
             return false;
         }

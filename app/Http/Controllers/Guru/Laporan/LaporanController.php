@@ -113,7 +113,7 @@ class LaporanController extends Controller
             abort(403, 'Akses ditolak. Profil guru tidak ditemukan.');
         }
 
-        $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
+        $filters = $request->only(['search', 'periode_id', 'jurusan_id', 'kelas_id', 'status', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
         
         $report = $this->laporanService->getGuruPenilaianReport($user->guru->id, $filters);
         $penilaian = $report['data'];

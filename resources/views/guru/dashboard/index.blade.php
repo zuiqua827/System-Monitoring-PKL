@@ -112,15 +112,16 @@
                         <tbody class="divide-y divide-slate-100">
                             @foreach($charts['nilai_siswa'] as $nilai)
                             <tr class="transition hover:bg-slate-50">
-                                <td class="px-6 py-4 text-sm font-semibold text-slate-900">{{ $nilai['nama_siswa'] }}</td>
-                                <td class="px-6 py-4 text-sm font-bold text-slate-900">{{ $nilai['nilai_akhir'] }}</td>
+                                <td class="px-6 py-4 text-sm font-semibold text-slate-900">
+                                    @if(!empty($nilai['id']))
+                                        <a href="{{ route('guru.penilaian.show', $nilai['id']) }}" class="hover:text-blue-600">{{ $nilai['nama_siswa'] }}</a>
+                                    @else
+                                        {{ $nilai['nama_siswa'] }}
+                                    @endif
+                                </td>
+                                <td class="px-6 py-4 text-sm font-bold text-slate-900">{{ number_format((float) $nilai['nilai_akhir'], 2) }}</td>
                                 <td class="px-6 py-4">
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold
-                                        @if($nilai['predikat'] == 'A') bg-emerald-100 text-emerald-800
-                                        @elseif($nilai['predikat'] == 'B') bg-blue-100 text-blue-800
-                                        @elseif($nilai['predikat'] == 'C') bg-amber-100 text-amber-800
-                                        @elseif($nilai['predikat'] == 'D') bg-orange-100 text-orange-800
-                                        @else bg-red-100 text-red-800 @endif">
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ \App\Services\PenilaianService::getPredikatBadgeClasses($nilai['predikat'] ?? null) }}">
                                         {{ $nilai['predikat'] }}
                                     </span>
                                 </td>
@@ -137,7 +138,7 @@
                         </svg>
                     </div>
                     <p class="mt-4 text-sm font-bold text-slate-700">Belum ada penilaian final</p>
-                    <p class="mt-1 text-sm text-slate-500">Penilaian akan muncul setelah guru membuat penilaian final.</p>
+                    <p class="mt-1 text-sm text-slate-500">Penilaian akan muncul setelah pembimbing DUDI memfinalisasi penilaian.</p>
                 </div>
             @endif
         </article>

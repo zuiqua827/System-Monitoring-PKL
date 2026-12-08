@@ -639,10 +639,10 @@ class LaporanRepository implements LaporanRepositoryInterface
 
         $this->applyPenilaianFilters($query, $filters);
 
-        $query->orderBy('tanggal_penilaian', 'desc');
+        $query->orderBy('tanggal_penilaian', 'desc')->orderByDesc('id');
 
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+
         return $query->paginate($perPage);
     }
 
@@ -652,43 +652,156 @@ class LaporanRepository implements LaporanRepositoryInterface
 
         $this->applyPenilaianFilters($query, $filters);
 
-        $stats = $query->selectRaw('
+        $stats = $query->selectRaw("
             COUNT(DISTINCT penempatan_pkl_id) as total_siswa,
             COUNT(*) as total_penilaian,
-            SUM(CASE WHEN status = "final" THEN 1 ELSE 0 END) as final,
-            SUM(CASE WHEN status != "final" THEN 1 ELSE 0 END) as draft,
-            SUM(CASE WHEN predikat = "A" THEN 1 ELSE 0 END) as predikat_a,
-            SUM(CASE WHEN predikat = "B" THEN 1 ELSE 0 END) as predikat_b,
-            SUM(CASE WHEN predikat = "C" THEN 1 ELSE 0 END) as predikat_c,
-            SUM(CASE WHEN predikat = "D" THEN 1 ELSE 0 END) as predikat_d,
+            SUM(CASE WHEN status = 'final' THEN 1 ELSE 0 END) as final,
+            SUM(CASE WHEN status != 'final' THEN 1 ELSE 0 END) as draft,
+            SUM(CASE WHEN predikat IN ('A+', 'A') THEN 1 ELSE 0 END) as predikat_a,
+            SUM(CASE WHEN predikat = 'A+' THEN 1 ELSE 0 END) as predikat_a_plus,
+            SUM(CASE WHEN predikat = 'B' THEN 1 ELSE 0 END) as predikat_b,
+            SUM(CASE WHEN predikat = 'C' THEN 1 ELSE 0 END) as predikat_c,
+            SUM(CASE WHEN predikat IN ('D', 'E') THEN 1 ELSE 0 END) as predikat_d,
             AVG(nilai_akhir) as rata_rata_nilai
-        ')->first();
+        ")->first();
 
         if (!$stats) {
             return [
-                'total_siswa' => 0, 'total_penilaian' => 0,
-                'final' => 0, 'draft' => 0, 
-                'predikat_a' => 0, 'predikat_b' => 0, 'predikat_c' => 0, 'predikat_d' => 0,
-                'rata_rata_nilai' => 0
+                'total_siswa' => 0, 'total_penilaian' => 0, 'belum_dinilai' => 0,
+                'final' => 0, 'draft' => 0,
+                'predikat_a' => 0, 'predikat_a_plus' => 0, 'predikat_b' => 0, 'predikat_c' => 0, 'predikat_d' => 0,
+                'rata_rata_nilai' => 0.0,
             ];
         }
 
         return [
             'total_siswa' => (int) $stats->total_siswa,
             'total_penilaian' => (int) $stats->total_penilaian,
+            'belum_dinilai' => 0,
             'final' => (int) $stats->final,
             'draft' => (int) $stats->draft,
             'predikat_a' => (int) $stats->predikat_a,
+            'predikat_a_plus' => (int) ($stats->predikat_a_plus ?? 0),
             'predikat_b' => (int) $stats->predikat_b,
             'predikat_c' => (int) $stats->predikat_c,
             'predikat_d' => (int) $stats->predikat_d,
-            'rata_rata_nilai' => (float) $stats->rata_rata_nilai,
+            'rata_rata_nilai' => (float) ($stats->rata_rata_nilai ?? 0),
+        ];
+    }
+
+    public function getGuruPenilaianReportData(int $guruId, array $filters): array
+    {
+        $baseQuery = PenempatanPKL::query()
+            ->where('penempatan_pkl.guru_id', $guruId)
+            ->where('penempatan_pkl.status', '!=', 'dibatalkan');
+
+        if (!empty($filters['periode_id'])) {
+            $baseQuery->where('penempatan_pkl.periode_pkl_id', $filters['periode_id']);
+        }
+        if (!empty($filters['jurusan_id'])) {
+            $baseQuery->whereHas('siswa.kelas', function ($q) use ($filters): void {
+                $q->where('jurusan_id', $filters['jurusan_id']);
+            });
+        }
+        if (!empty($filters['kelas_id'])) {
+            $baseQuery->whereHas('siswa', function ($q) use ($filters): void {
+                $q->where('class_id', $filters['kelas_id']);
+            });
+        }
+        if (!empty($filters['search']) && is_string($filters['search'])) {
+            $keyword = trim($filters['search']);
+            if ($keyword !== '') {
+                $baseQuery->where(function ($q) use ($keyword): void {
+                    $q->whereHas('siswa', function ($sq) use ($keyword): void {
+                        $sq->where('nama', 'like', "%{$keyword}%")
+                            ->orWhere('nis', 'like', "%{$keyword}%");
+                    })->orWhereHas('dudi', function ($dq) use ($keyword): void {
+                        $dq->where('nama_perusahaan', 'like', "%{$keyword}%");
+                    });
+                });
+            }
+        }
+
+        $statusFilter = is_string($filters['status'] ?? null) ? trim((string) $filters['status']) : '';
+        if ($statusFilter === 'belum_dinilai') {
+            $baseQuery->whereDoesntHave('penilaian');
+        } elseif ($statusFilter !== '') {
+            $baseQuery->whereHas('penilaian', fn ($pq) => $pq->where('status', $statusFilter));
+        }
+
+        if (!empty($filters['tanggal_mulai']) || !empty($filters['tanggal_akhir'])) {
+            $baseQuery->whereHas('penilaian', function ($pq) use ($filters): void {
+                if (!empty($filters['tanggal_mulai'])) {
+                    $pq->whereDate('tanggal_penilaian', '>=', $filters['tanggal_mulai']);
+                }
+                if (!empty($filters['tanggal_akhir'])) {
+                    $pq->whereDate('tanggal_penilaian', '<=', $filters['tanggal_akhir']);
+                }
+            });
+        }
+
+        $statsRow = (clone $baseQuery)
+            ->leftJoin('penilaian as p', function ($join): void {
+                $join->on('p.penempatan_pkl_id', '=', 'penempatan_pkl.id')
+                    ->whereNull('p.deleted_at');
+            })
+            ->selectRaw("
+                COUNT(*) as total_siswa,
+                SUM(CASE WHEN p.id IS NOT NULL THEN 1 ELSE 0 END) as total_penilaian,
+                SUM(CASE WHEN p.id IS NULL THEN 1 ELSE 0 END) as belum_dinilai,
+                SUM(CASE WHEN p.status = 'final' THEN 1 ELSE 0 END) as final_count,
+                SUM(CASE WHEN p.status = 'draft' THEN 1 ELSE 0 END) as draft_count,
+                SUM(CASE WHEN p.predikat IN ('A+', 'A') THEN 1 ELSE 0 END) as predikat_a,
+                SUM(CASE WHEN p.predikat = 'A+' THEN 1 ELSE 0 END) as predikat_a_plus,
+                SUM(CASE WHEN p.predikat = 'B' THEN 1 ELSE 0 END) as predikat_b,
+                SUM(CASE WHEN p.predikat = 'C' THEN 1 ELSE 0 END) as predikat_c,
+                SUM(CASE WHEN p.predikat IN ('D', 'E') THEN 1 ELSE 0 END) as predikat_d,
+                AVG(p.nilai_akhir) as rata_rata_nilai
+            ")
+            ->first();
+
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 1), 100);
+
+        $data = $baseQuery
+            ->with([
+                'siswa.kelas.jurusan',
+                'guru',
+                'dudi',
+                'periodePKL',
+                'penilaian.dinilaiOleh',
+            ])
+            ->leftJoin('penilaian as p_sort', function ($join): void {
+                $join->on('p_sort.penempatan_pkl_id', '=', 'penempatan_pkl.id')
+                    ->whereNull('p_sort.deleted_at');
+            })
+            ->select('penempatan_pkl.*')
+            ->orderByRaw("CASE WHEN p_sort.status = 'final' THEN 0 WHEN p_sort.status = 'draft' THEN 1 ELSE 2 END ASC")
+            ->orderByRaw('COALESCE(p_sort.tanggal_penilaian, penempatan_pkl.created_at) DESC')
+            ->orderByDesc('penempatan_pkl.id')
+            ->paginate($perPage);
+
+        return [
+            'data' => $data,
+            'stats' => [
+                'total_siswa' => (int) ($statsRow->total_siswa ?? 0),
+                'total_penilaian' => (int) ($statsRow->total_penilaian ?? 0),
+                'belum_dinilai' => (int) ($statsRow->belum_dinilai ?? 0),
+                'final' => (int) ($statsRow->final_count ?? 0),
+                'draft' => (int) ($statsRow->draft_count ?? 0),
+                'predikat_a' => (int) ($statsRow->predikat_a ?? 0),
+                'predikat_a_plus' => (int) ($statsRow->predikat_a_plus ?? 0),
+                'predikat_b' => (int) ($statsRow->predikat_b ?? 0),
+                'predikat_c' => (int) ($statsRow->predikat_c ?? 0),
+                'predikat_d' => (int) ($statsRow->predikat_d ?? 0),
+                'rata_rata_nilai' => (float) ($statsRow->rata_rata_nilai ?? 0),
+            ],
         ];
     }
 
     private function applyPenilaianFilters($query, array $filters): void
     {
         $query->whereHas('penempatanPKL', function ($q) use ($filters) {
+            $q->where('status', '!=', 'dibatalkan');
             if (!empty($filters['guru_id'])) {
                 $q->where('guru_id', $filters['guru_id']);
             }

@@ -59,6 +59,42 @@ class PenilaianService extends Service implements PenilaianServiceInterface
     /**
      * {@inheritDoc}
      */
+    public function getGuruPlacementMonitorPaginated(int $guruId, array $filters = []): LengthAwarePaginator
+    {
+        $periodeId = isset($filters['periode_id']) && $filters['periode_id'] !== ''
+            ? (int) $filters['periode_id']
+            : null;
+
+        return $this->penilaianRepository->getGuruPlacementMonitorPaginated(
+            guruId: $guruId,
+            keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
+            status: is_string($filters['status'] ?? null) ? trim((string) $filters['status']) : null,
+            periodeId: $periodeId,
+            sortBy: (string) ($filters['sort_by'] ?? 'created_at'),
+            sortDirection: (string) ($filters['sort_direction'] ?? 'desc'),
+            perPage: (int) ($filters['per_page'] ?? 15),
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getGuruPenilaianStats(int $guruId, array $filters = []): array
+    {
+        $periodeId = isset($filters['periode_id']) && $filters['periode_id'] !== ''
+            ? (int) $filters['periode_id']
+            : null;
+
+        return $this->penilaianRepository->getGuruPenilaianStats(
+            guruId: $guruId,
+            keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
+            periodeId: $periodeId,
+        );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getDudiPenilaianPaginated(int $dudiId, array $filters = []): LengthAwarePaginator
     {
         return $this->penilaianRepository->getByDudiPaginated(

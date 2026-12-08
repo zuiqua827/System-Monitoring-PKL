@@ -5,25 +5,20 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Guru;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\StorePenilaianRequest;
-use App\Http\Requests\UpdatePenilaianRequest;
 use App\Models\PenempatanPKL;
-use App\Models\Penilaian;
+use App\Models\PeriodePKL;
 use App\Services\Interfaces\PenilaianServiceInterface;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
- * Controller for Guru Penilaian features.
+ * Controller for Guru Penilaian monitoring & official report printing.
  *
  * Guru can:
- * - View penilaian of students under their guidance
- * - Create penilaian for their students
- * - Edit draft penilaian
- * - Finalize penilaian (cannot edit after final)
+ * - Monitor penilaian status (Final, Draft, Belum Dinilai) for students under their guidance
+ * - View detailed assessment scores per aspect
+ * - Download/print official Rapor PKL PDF when status is Final
  */
 class PenilaianController extends Controller
 {
@@ -46,16 +41,20 @@ class PenilaianController extends Controller
             abort(403, 'Data guru tidak ditemukan.');
         }
 
-        $penilaianList = $this->penilaianService->getGuruPenilaianPaginated($guru->id, [
+        $filters = [
             'search' => $request->query('search'),
             'status' => $request->query('status'),
             'periode_id' => $request->query('periode_id'),
             'sort_by' => $request->query('sort', 'created_at'),
             'sort_direction' => $request->query('direction', 'desc'),
             'per_page' => (int) $request->query('per_page', '15'),
-        ]);
+        ];
 
-        return view('guru.penilaian.index', compact('penilaianList'));
+        $placements = $this->penilaianService->getGuruPlacementMonitorPaginated($guru->id, $filters);
+        $stats = $this->penilaianService->getGuruPenilaianStats($guru->id, $filters);
+        $periodes = PeriodePKL::query()->orderByDesc('created_at')->get();
+
+        return view('guru.penilaian.index', compact('placements', 'stats', 'periodes'));
     }
 
     /**
@@ -68,7 +67,7 @@ class PenilaianController extends Controller
         $this->authorize('view', $penilaian);
 
         $penilaian->load([
-            'penempatanPKL.siswa',
+            'penempatanPKL.siswa.kelas.jurusan',
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
@@ -158,7 +157,7 @@ class PenilaianController extends Controller
         if (!$user->hasRole('Super Admin')) {
             if ($user->hasRole('Guru')) {
                 $guru = $user->guru;
-                if ($guru === null || $penempatan->guru_id !== $guru->id) {
+                if ($guru === null || $penempatan->guru_id !== $guru->id || $penempatan->status === 'dibatalkan') {
                     abort(403, 'Anda tidak berhak mengakses data kehadiran penempatan ini.');
                 }
             } elseif ($user->hasRole('DUDI')) {

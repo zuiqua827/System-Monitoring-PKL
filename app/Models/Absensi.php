@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Casts\AttendanceTimeCast;
 use Database\Factories\AbsensiFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -113,8 +114,8 @@ class Absensi extends Model
             'penempatan_pkl_id' => 'integer',
             'shift_id' => 'integer',
             'tanggal' => 'date',
-            'jam_masuk' => 'datetime:H:i:s',
-            'jam_keluar' => 'datetime:H:i:s',
+            'jam_masuk' => AttendanceTimeCast::class,
+            'jam_keluar' => AttendanceTimeCast::class,
             'latitude_masuk' => 'decimal:7',
             'longitude_masuk' => 'decimal:7',
             'latitude_keluar' => 'decimal:7',

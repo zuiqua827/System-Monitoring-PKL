@@ -70,11 +70,11 @@
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Jam Masuk</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $absensi->jam_masuk ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Jam Pulang</p>
-                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $absensi->jam_keluar ?? '-' }}</p>
+                        <p class="mt-1 text-sm font-semibold text-slate-900">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</p>
                     </div>
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Perusahaan (DUDI)</p>

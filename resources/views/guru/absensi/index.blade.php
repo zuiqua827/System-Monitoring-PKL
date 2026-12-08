@@ -100,8 +100,8 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-800">{{ $absensi->tanggal ? $absensi->tanggal->format('d/m/Y') : '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm font-medium text-slate-900">{{ $absensi->penempatanPKL?->siswa?->nama ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_masuk ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ?? '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
                                         $sEnum = AbsensiStatus::tryFrom($absensi->status);

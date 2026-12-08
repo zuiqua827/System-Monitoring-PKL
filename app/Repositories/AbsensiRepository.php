@@ -230,6 +230,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
                 'penempatanPKL.guru',
                 'penempatanPKL.dudi',
                 'penempatanPKL.periodePKL',
+                'shift',
             ])
             ->whereHas('penempatanPKL', function ($q) use ($siswaId): void {
                 $q->where('siswa_id', $siswaId);
@@ -249,6 +250,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 

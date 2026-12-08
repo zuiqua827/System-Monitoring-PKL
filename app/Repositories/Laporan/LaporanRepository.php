@@ -141,44 +141,9 @@ class LaporanRepository implements LaporanRepositoryInterface
 
     public function getAbsensiSummaryStats(array $filters): array
     {
-        $query = \App\Models\Absensi::query();
+        $data = $this->getAbsensiService()->getLaporanAbsensiData($filters);
 
-        $this->applyAbsensiFilters($query, $filters);
-
-        $onlyValidated = (bool) config('pkl.rekap.only_validated', true);
-        $hadirExpr = $onlyValidated
-            ? 'SUM(CASE WHEN status = "hadir" AND status_validasi = "disetujui" THEN 1 ELSE 0 END) as hadir'
-            : 'SUM(CASE WHEN status = "hadir" THEN 1 ELSE 0 END) as hadir';
-        $terlambatExpr = $onlyValidated
-            ? 'SUM(CASE WHEN status = "terlambat" AND status_validasi = "disetujui" THEN 1 ELSE 0 END) as terlambat'
-            : 'SUM(CASE WHEN status = "terlambat" THEN 1 ELSE 0 END) as terlambat';
-
-        $stats = $query->selectRaw("
-            COUNT(DISTINCT penempatan_pkl_id) as total_siswa,
-            COUNT(*) as total_absensi,
-            {$hadirExpr},
-            {$terlambatExpr},
-            SUM(CASE WHEN status = \"izin\" THEN 1 ELSE 0 END) as izin,
-            SUM(CASE WHEN status = \"sakit\" THEN 1 ELSE 0 END) as sakit,
-            SUM(CASE WHEN status = \"alpha\" THEN 1 ELSE 0 END) as alpha
-        ")->first();
-
-        if (!$stats) {
-            return [
-                'total_siswa' => 0, 'total_absensi' => 0, 'hadir' => 0,
-                'terlambat' => 0, 'izin' => 0, 'sakit' => 0, 'alpha' => 0,
-            ];
-        }
-
-        return [
-            'total_siswa' => (int) $stats->total_siswa,
-            'total_absensi' => (int) $stats->total_absensi,
-            'hadir' => (int) $stats->hadir,
-            'terlambat' => (int) $stats->terlambat,
-            'izin' => (int) $stats->izin,
-            'sakit' => (int) $stats->sakit,
-            'alpha' => (int) $stats->alpha,
-        ];
+        return $data['stats'];
     }
 
     public function getAbsensiExportQuery(array $filters): \Illuminate\Database\Eloquent\Builder|AbsensiExportStreamer|iterable

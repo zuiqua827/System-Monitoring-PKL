@@ -88,7 +88,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         /** @var Absensi $absensi */
         $absensi = $this->transaction(function () use ($data): Model {
             if (!isset($data['tanggal'])) {
-                $data['tanggal'] = Carbon::today(config('app.timezone'))->toDateString();
+                $data['tanggal'] = Carbon::today($this->resolveTimezone())->toDateString();
             }
 
 // Handle base64 photo if present
@@ -993,7 +993,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      */
     public function getPresensiStatusDetails(?Absensi $absensi, ?\App\Models\Dudi $dudi = null): array
     {
-        $timezone = config('app.timezone');
+        $timezone = $this->resolveTimezone();
         $today = Carbon::today($timezone)->toDateString();
         $dateString = $absensi?->tanggal
             ? ($absensi->tanggal instanceof \DateTimeInterface ? $absensi->tanggal->format('Y-m-d') : (string) $absensi->tanggal)
@@ -1035,6 +1035,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             } elseif ($absensi?->status === AbsensiStatus::ALPHA->value) {
                 $checkInStatus = 'Tidak Hadir';
                 $checkInColor = 'bg-red-100 text-red-800';
+            } elseif ($absensi !== null && in_array($absensi->status, [AbsensiStatus::HADIR->value, AbsensiStatus::TERLAMBAT->value], true)) {
+                $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+                $checkInStatus = $badge['label'];
+                $checkInColor = $badge['badge_color'];
             } else {
                 [$statusVal, $keteranganVal] = $this->determineCheckInStatus(
                     $checkInCarbon,
@@ -1122,7 +1126,64 @@ class AbsensiService extends Service implements AbsensiServiceInterface
     }
 
     /**
-     * Safely parse mixed time format to a Carbon instance for accurate comparisons.
+     * Resolve the authoritative attendance timezone.
+     */
+    private function resolveTimezone(): string
+    {
+        return (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+    }
+
+    /**
+     * Build an O(1) lookup set of configured holiday dates (Y-m-d => true)
+     * from config('pkl.hari_libur') and the hari_libur table.
+     *
+     * @return array<string, true>
+     */
+    private function getHolidayDateMap(?string $startDate = null, ?string $endDate = null): array
+    {
+        $holidays = [];
+
+        $configHolidays = config('pkl.hari_libur', []);
+        if (is_array($configHolidays)) {
+            foreach ($configHolidays as $d) {
+                if (is_string($d) && $d !== '') {
+                    $holidays[$d] = true;
+                }
+            }
+        }
+
+        $query = \App\Models\HariLibur::query();
+        if ($startDate !== null) {
+            $query->whereDate('tanggal', '>=', $startDate);
+        }
+        if ($endDate !== null) {
+            $query->whereDate('tanggal', '<=', $endDate);
+        }
+
+        foreach ($query->pluck('tanggal') as $dateVal) {
+            $dStr = $dateVal instanceof \DateTimeInterface
+                ? $dateVal->format('Y-m-d')
+                : Carbon::parse((string) $dateVal)->format('Y-m-d');
+            $holidays[$dStr] = true;
+        }
+
+        return $holidays;
+    }
+
+    /**
+     * Parse date value cleanly to YYYY-MM-DD in the given timezone.
+     */
+    private function normalizeDateToYmd(mixed $date, string $timezone): string
+    {
+        if ($date instanceof \DateTimeInterface) {
+            return $date->format('Y-m-d');
+        }
+
+        return Carbon::parse((string) $date, $timezone)->format('Y-m-d');
+    }
+
+    /**
+     * Safely parse mixed time format to a Carbon instance anchored to $dateString.
      */
     private function parseTimeToCarbon(mixed $time, string $dateString, string $timezone): ?Carbon
     {
@@ -1130,15 +1191,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             return null;
         }
 
-        if ($time instanceof CarbonInterface) {
-            return Carbon::parse($time->format('Y-m-d H:i:s.u'), $timezone);
-        }
-
         if ($time instanceof \DateTimeInterface) {
-            return Carbon::parse($time->format('Y-m-d H:i:s.u'), $timezone);
+            return Carbon::createFromFormat('Y-m-d H:i:s', $dateString . ' ' . $time->format('H:i:s'), $timezone);
         }
 
         $str = trim((string) $time);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}\s+(\d{2}:\d{2}(?::\d{2})?)/', $str, $matches)) {
+            $str = $matches[1];
+        }
+
         if (preg_match('/^\d{2}:\d{2}$/', $str)) {
             $str .= ':00';
         }
@@ -1148,7 +1209,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 return Carbon::createFromFormat('Y-m-d H:i:s', $dateString . ' ' . $str, $timezone);
             }
 
-            return Carbon::parse($str, $timezone);
+            $parsed = Carbon::parse($str, $timezone);
+
+            return Carbon::createFromFormat('Y-m-d H:i:s', $dateString . ' ' . $parsed->format('H:i:s'), $timezone);
         } catch (\Throwable) {
             return null;
         }
@@ -1376,7 +1439,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      */
     public function getHariWajibPKL(PenempatanPKL $penempatan, $startDate = null, $endDate = null): array
     {
-        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $timezone = $this->resolveTimezone();
         $formalMulai = $penempatan->tanggal_mulai ?? $penempatan->periodePKL?->tanggal_mulai;
         $formalSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
 
@@ -1385,22 +1448,22 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         }
 
         $effectiveMulai = $formalMulai
-            ? Carbon::parse($formalMulai, $timezone)->startOfDay()
-            : Carbon::parse($startDate, $timezone)->startOfDay();
+            ? Carbon::parse($this->normalizeDateToYmd($formalMulai, $timezone), $timezone)->startOfDay()
+            : Carbon::parse($this->normalizeDateToYmd($startDate, $timezone), $timezone)->startOfDay();
 
         $effectiveSelesai = $formalSelesai
-            ? Carbon::parse($formalSelesai, $timezone)->endOfDay()
-            : ($endDate ? Carbon::parse($endDate, $timezone)->endOfDay() : (clone $effectiveMulai)->addMonths(3)->endOfDay());
+            ? Carbon::parse($this->normalizeDateToYmd($formalSelesai, $timezone), $timezone)->endOfDay()
+            : ($endDate ? Carbon::parse($this->normalizeDateToYmd($endDate, $timezone), $timezone)->endOfDay() : (clone $effectiveMulai)->addMonths(3)->endOfDay());
 
         if ($startDate !== null) {
-            $rangeStart = Carbon::parse($startDate, $timezone)->startOfDay();
+            $rangeStart = Carbon::parse($this->normalizeDateToYmd($startDate, $timezone), $timezone)->startOfDay();
             if ($rangeStart->gt($effectiveMulai)) {
                 $effectiveMulai = $rangeStart;
             }
         }
 
         if ($endDate !== null) {
-            $rangeEnd = Carbon::parse($endDate, $timezone)->endOfDay();
+            $rangeEnd = Carbon::parse($this->normalizeDateToYmd($endDate, $timezone), $timezone)->endOfDay();
             if ($rangeEnd->lt($effectiveSelesai)) {
                 $effectiveSelesai = $rangeEnd;
             }
@@ -1411,13 +1474,16 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         }
 
         $dudi = $penempatan->dudi;
+        $holidays = $this->getHolidayDateMap($effectiveMulai->format('Y-m-d'), $effectiveSelesai->format('Y-m-d'));
         $cur = clone $effectiveMulai;
         $wajibDates = [];
 
         while ($cur->lte($effectiveSelesai)) {
-            $isOp = $dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday();
+            $dStr = $cur->format('Y-m-d');
+            $isHoliday = isset($holidays[$dStr]);
+            $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
             if ($isOp) {
-                $wajibDates[] = $cur->format('Y-m-d');
+                $wajibDates[] = $dStr;
             }
             $cur->addDay();
         }
@@ -1478,13 +1544,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         if (!$penempatan instanceof PenempatanPKL) {
             $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'siswa.kelas.jurusan', 'guru'])->find($penempatan);
+        } else {
+            $penempatan->loadMissing(['dudi', 'periodePKL']);
         }
 
         if (!$penempatan || $penempatan->status === 'dibatalkan') {
             return $emptyRekap;
         }
 
-        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $timezone = $this->resolveTimezone();
         $today = Carbon::today($timezone);
         $yesterday = (clone $today)->subDay();
 
@@ -1495,10 +1563,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ->orderBy('tanggal', 'asc');
 
         if ($startDate !== null) {
-            $absensiQuery->whereDate('tanggal', '>=', Carbon::parse($startDate, $timezone)->format('Y-m-d'));
+            $absensiQuery->whereDate('tanggal', '>=', $this->normalizeDateToYmd($startDate, $timezone));
         }
         if ($endDate !== null) {
-            $absensiQuery->whereDate('tanggal', '<=', Carbon::parse($endDate, $timezone)->format('Y-m-d'));
+            $absensiQuery->whereDate('tanggal', '<=', $this->normalizeDateToYmd($endDate, $timezone));
         }
 
         $absensis = $absensiQuery->get()->keyBy(function ($item) {
@@ -1509,10 +1577,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ->where('status', 'disetujui');
 
         if ($startDate !== null) {
-            $pengajuanQuery->whereDate('tanggal', '>=', Carbon::parse($startDate, $timezone)->format('Y-m-d'));
+            $pengajuanQuery->whereDate('tanggal', '>=', $this->normalizeDateToYmd($startDate, $timezone));
         }
         if ($endDate !== null) {
-            $pengajuanQuery->whereDate('tanggal', '<=', Carbon::parse($endDate, $timezone)->format('Y-m-d'));
+            $pengajuanQuery->whereDate('tanggal', '<=', $this->normalizeDateToYmd($endDate, $timezone));
         }
 
         $pengajuan = $pengajuanQuery->get()->keyBy(function ($item) {
@@ -1522,33 +1590,35 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         // Determine effective overall start and end dates
         $earliestAbsensi = $absensis->keys()->filter()->min();
         $latestAbsensi = $absensis->keys()->filter()->max();
+        $formalMulaiStr = $formalMulai ? $this->normalizeDateToYmd($formalMulai, $timezone) : null;
+        $formalSelesaiStr = $formalSelesai ? $this->normalizeDateToYmd($formalSelesai, $timezone) : null;
 
         if ($earliestAbsensi !== null) {
             $earliestCarbon = Carbon::parse($earliestAbsensi, $timezone)->startOfDay();
-            if (!$formalMulai || Carbon::parse($formalMulai, $timezone)->gt($today) || $earliestCarbon->lt(Carbon::parse($formalMulai, $timezone))) {
+            if ($formalMulaiStr === null || Carbon::parse($formalMulaiStr, $timezone)->gt($today) || $earliestCarbon->lt(Carbon::parse($formalMulaiStr, $timezone))) {
                 $effectiveMulai = $earliestCarbon;
             } else {
-                $effectiveMulai = Carbon::parse($formalMulai, $timezone)->startOfDay();
+                $effectiveMulai = Carbon::parse($formalMulaiStr, $timezone)->startOfDay();
             }
         } else {
-            $effectiveMulai = $formalMulai ? Carbon::parse($formalMulai, $timezone)->startOfDay() : clone $today;
+            $effectiveMulai = $formalMulaiStr !== null ? Carbon::parse($formalMulaiStr, $timezone)->startOfDay() : clone $today;
         }
 
         if ($latestAbsensi !== null) {
             $latestCarbon = Carbon::parse($latestAbsensi, $timezone)->endOfDay();
-            if ($formalSelesai && $latestCarbon->gt(Carbon::parse($formalSelesai, $timezone))) {
+            if ($formalSelesaiStr !== null && $latestCarbon->gt(Carbon::parse($formalSelesaiStr, $timezone))) {
                 $effectiveSelesai = $latestCarbon;
             } else {
-                $effectiveSelesai = $formalSelesai ? Carbon::parse($formalSelesai, $timezone)->endOfDay() : (clone $today)->addMonths(3)->endOfDay();
+                $effectiveSelesai = $formalSelesaiStr !== null ? Carbon::parse($formalSelesaiStr, $timezone)->endOfDay() : (clone $effectiveMulai)->addMonths(3)->endOfDay();
             }
         } else {
-            $effectiveSelesai = $formalSelesai ? Carbon::parse($formalSelesai, $timezone)->endOfDay() : (clone $today)->addMonths(3)->endOfDay();
+            $effectiveSelesai = $formalSelesaiStr !== null ? Carbon::parse($formalSelesaiStr, $timezone)->endOfDay() : (clone $effectiveMulai)->addMonths(3)->endOfDay();
         }
 
         // Window clamping based on optional $startDate and $endDate
         $windowStart = clone $effectiveMulai;
         if ($startDate !== null) {
-            $filterStart = Carbon::parse($startDate, $timezone)->startOfDay();
+            $filterStart = Carbon::parse($this->normalizeDateToYmd($startDate, $timezone), $timezone)->startOfDay();
             if ($filterStart->gt($windowStart)) {
                 $windowStart = $filterStart;
             }
@@ -1556,13 +1626,16 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         $windowEnd = clone $effectiveSelesai;
         if ($endDate !== null) {
-            $filterEnd = Carbon::parse($endDate, $timezone)->endOfDay();
+            $filterEnd = Carbon::parse($this->normalizeDateToYmd($endDate, $timezone), $timezone)->endOfDay();
             if ($filterEnd->lt($windowEnd)) {
                 $windowEnd = $filterEnd;
             }
         }
 
         $dudi = $penempatan->dudi;
+        $holidays = $windowStart->lte($windowEnd)
+            ? $this->getHolidayDateMap($windowStart->format('Y-m-d'), $windowEnd->format('Y-m-d'))
+            : [];
 
         $hadirList = [];
         $terlambatList = [];
@@ -1573,6 +1646,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $bolosDates = [];
         $byDate = [];
 
+        $onlyValidated = (bool) config('pkl.rekap.only_validated', false);
+
         // 1. First, process all actual recorded attendance in the database within window
         foreach ($absensis as $dateStr => $ab) {
             $abDate = Carbon::parse($dateStr, $timezone);
@@ -1582,8 +1657,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
             $ab->setRelation('penempatanPKL', $penempatan);
 
-            $onlyValidated = (bool) config('pkl.rekap.only_validated', true);
-            $isValidated = !$onlyValidated || ($ab->status_validasi === StatusValidasi::DISETUJUI->value);
+            $isRejected = $ab->status_validasi === StatusValidasi::DITOLAK->value;
+            $isValidated = !$isRejected && (!$onlyValidated || ($ab->status_validasi === StatusValidasi::DISETUJUI->value));
 
             if ($ab->status === AbsensiStatus::HADIR->value) {
                 if ($isValidated) {
@@ -1592,6 +1667,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'date' => $dateStr,
                         'status' => 'hadir',
                         'status_label' => 'Hadir',
+                        'absensi' => $ab,
+                        'pengajuan' => null,
+                        'is_virtual' => false,
+                    ];
+                } else {
+                    $byDate[$dateStr] = [
+                        'date' => $dateStr,
+                        'status' => $isRejected ? 'ditolak' : 'menunggu_validasi',
+                        'status_label' => $isRejected ? 'Ditolak' : 'Menunggu Validasi',
                         'absensi' => $ab,
                         'pengajuan' => null,
                         'is_virtual' => false,
@@ -1608,6 +1692,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'date' => $dateStr,
                         'status' => 'terlambat',
                         'status_label' => 'Terlambat',
+                        'absensi' => $ab,
+                        'pengajuan' => null,
+                        'is_virtual' => false,
+                    ];
+                } else {
+                    $byDate[$dateStr] = [
+                        'date' => $dateStr,
+                        'status' => $isRejected ? 'ditolak' : 'menunggu_validasi',
+                        'status_label' => $isRejected ? 'Ditolak' : 'Menunggu Validasi',
                         'absensi' => $ab,
                         'pengajuan' => null,
                         'is_virtual' => false,
@@ -1656,8 +1749,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             if ($windowStart->lte($pastLimit)) {
                 $cur = clone $windowStart;
                 while ($cur->lte($pastLimit)) {
-                    $isOp = $dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday();
                     $dStr = $cur->format('Y-m-d');
+                    $isHoliday = isset($holidays[$dStr]);
+                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
 
                     if ($isOp && !isset($byDate[$dStr])) {
                         if ($pengajuan->has($dStr)) {
@@ -1670,7 +1764,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                                 'status' => $jenis,
                                 'jam_masuk' => null,
                                 'jam_keluar' => null,
-                                'keterangan' => 'Pengajuan Disetujui: ' . ($p->keterangan ?? ucfirst($jenis)),
+                                'keterangan' => 'Pengajuan Disetujui: ' . ($p->alasan ?? $p->keterangan ?? ucfirst($jenis)),
                             ]);
                             $virtualLeave->setRelation('penempatanPKL', $penempatan);
 
@@ -1732,7 +1826,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'status' => $jenis,
                         'jam_masuk' => null,
                         'jam_keluar' => null,
-                        'keterangan' => 'Pengajuan Disetujui: ' . ($p->keterangan ?? ucfirst($jenis)),
+                        'keterangan' => 'Pengajuan Disetujui: ' . ($p->alasan ?? $p->keterangan ?? ucfirst($jenis)),
                     ]);
                     $virtualLeave->setRelation('penempatanPKL', $penempatan);
 
@@ -1761,7 +1855,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         if ($windowStart->lte($windowEnd)) {
             $cur = clone $windowStart;
             while ($cur->lte($windowEnd)) {
-                $isOp = $dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday();
+                $dStr = $cur->format('Y-m-d');
+                $isHoliday = isset($holidays[$dStr]);
+                $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
                 if ($isOp) {
                     $totalHariWajib++;
                     if ($cur->lte($today)) {
@@ -1771,6 +1867,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $cur->addDay();
             }
         }
+
+        sort($bolosDates);
 
         $hadirCount = count($hadirList);
         $terlambatRegulerCount = count($terlambatList);
@@ -1875,7 +1973,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      */
     public function getRekapAbsensiBulanan(PenempatanPKL|int $penempatan, int $month, int $year): array
     {
-        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $timezone = $this->resolveTimezone();
         if ($month < 1 || $month > 12) {
             $month = (int) Carbon::now($timezone)->month;
         }
@@ -1894,9 +1992,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      */
     public function getLaporanAbsensiData(array $filters): array
     {
-        $timezone = config('app.timezone', 'Asia/Jakarta');
+        $timezone = $this->resolveTimezone();
         $today = Carbon::today($timezone);
         $yesterday = (clone $today)->subDay();
+        $holidays = $this->getHolidayDateMap();
+        $onlyValidated = (bool) config('pkl.rekap.only_validated', false);
 
         $penempatanQuery = PenempatanPKL::query()
             ->with([
@@ -1910,11 +2010,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         if (!empty($filters['guru_id'])) {
             $penempatanQuery->where('guru_id', $filters['guru_id']);
         }
+        if (!empty($filters['siswa_id'])) {
+            $penempatanQuery->where('siswa_id', $filters['siswa_id']);
+        }
         if (!empty($filters['dudi_id'])) {
             $penempatanQuery->where('dudi_id', $filters['dudi_id']);
         }
-        if (!empty($filters['periode_id'])) {
-            $penempatanQuery->where('periode_pkl_id', $filters['periode_id']);
+        $periodeFilter = $filters['periode_id'] ?? $filters['periode_pkl_id'] ?? null;
+        if (!empty($periodeFilter)) {
+            $penempatanQuery->where('periode_pkl_id', $periodeFilter);
         }
         if (!empty($filters['jurusan_id'])) {
             $penempatanQuery->whereHas('siswa.kelas', function ($q) use ($filters) {
@@ -1934,11 +2038,18 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'stats' => [
                     'total_siswa' => 0,
                     'total_absensi' => 0,
+                    'total_records' => 0,
                     'hadir' => 0,
+                    'total_hadir' => 0,
                     'terlambat' => 0,
+                    'total_terlambat' => 0,
                     'izin' => 0,
+                    'total_izin' => 0,
                     'sakit' => 0,
+                    'total_sakit' => 0,
                     'alpha' => 0,
+                    'alfa' => 0,
+                    'total_alfa' => 0,
                 ],
             ];
         }
@@ -1992,8 +2103,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 continue;
             }
 
-            $effectiveMulai = $formalMulai ? Carbon::parse($formalMulai, $timezone)->startOfDay() : (clone $filterStart);
-            $effectiveSelesai = $formalSelesai ? Carbon::parse($formalSelesai, $timezone)->endOfDay() : ($filterEnd ? (clone $filterEnd) : (clone $effectiveMulai)->addMonths(3)->endOfDay());
+            $effectiveMulai = $formalMulai ? Carbon::parse($this->normalizeDateToYmd($formalMulai, $timezone), $timezone)->startOfDay() : (clone $filterStart);
+            $effectiveSelesai = $formalSelesai ? Carbon::parse($this->normalizeDateToYmd($formalSelesai, $timezone), $timezone)->endOfDay() : ($filterEnd ? (clone $filterEnd) : (clone $effectiveMulai)->addMonths(3)->endOfDay());
 
             $windowStart = $filterStart && $filterStart->gt($effectiveMulai) ? (clone $filterStart) : (clone $effectiveMulai);
             $windowEnd = $filterEnd && $filterEnd->lt($effectiveSelesai) ? (clone $filterEnd) : (clone $effectiveSelesai);
@@ -2012,9 +2123,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $cur = clone $windowStart;
                 $dudi = $penempatan->dudi;
                 while ($cur->lte($pastLimit)) {
-                    $isOp = $dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday();
+                    $dStr = $cur->format('Y-m-d');
+                    $isHoliday = isset($holidays[$dStr]);
+                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
                     if ($isOp) {
-                        $dStr = $cur->format('Y-m-d');
                         if (!isset($studentDateRecords[$dStr])) {
                             if ($pLeaves->has($dStr)) {
                                 $leave = $pLeaves->get($dStr);
@@ -2024,7 +2136,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                                     'status' => $leave->jenis,
                                     'jam_masuk' => null,
                                     'jam_keluar' => null,
-                                    'keterangan' => 'Pengajuan Disetujui: ' . ($leave->keterangan ?? ucfirst($leave->jenis)),
+                                    'keterangan' => 'Pengajuan Disetujui: ' . ($leave->alasan ?? $leave->keterangan ?? ucfirst($leave->jenis)),
                                 ]);
                                 $virtualLeave->setRelation('penempatanPKL', $penempatan);
                                 $studentDateRecords[$dStr] = $virtualLeave;
@@ -2057,7 +2169,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                             'status' => $leave->jenis,
                             'jam_masuk' => null,
                             'jam_keluar' => null,
-                            'keterangan' => 'Pengajuan Disetujui: ' . ($leave->keterangan ?? ucfirst($leave->jenis)),
+                            'keterangan' => 'Pengajuan Disetujui: ' . ($leave->alasan ?? $leave->keterangan ?? ucfirst($leave->jenis)),
                         ]);
                         $virtualLeave->setRelation('penempatanPKL', $penempatan);
                         $studentDateRecords[$dStr] = $virtualLeave;
@@ -2071,8 +2183,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         }
 
         // Summary stats before status filter
-        $hadirCount = $allRecords->where('status', 'hadir')->count();
-        $terlambatCount = $allRecords->where('status', 'terlambat')->count();
+        $hadirCount = $allRecords->filter(fn ($r) => $r->status === 'hadir' && ($r->status_validasi !== StatusValidasi::DITOLAK->value) && (!$onlyValidated || $r->status_validasi === StatusValidasi::DISETUJUI->value))->count();
+        $terlambatCount = $allRecords->filter(fn ($r) => $r->status === 'terlambat' && ($r->status_validasi !== StatusValidasi::DITOLAK->value) && (!$onlyValidated || $r->status_validasi === StatusValidasi::DISETUJUI->value))->count();
         $izinCount = $allRecords->where('status', 'izin')->count();
         $sakitCount = $allRecords->where('status', 'sakit')->count();
         $alphaCount = $allRecords->filter(fn ($r) => in_array($r->status, ['alpha', 'alfa'], true))->count();

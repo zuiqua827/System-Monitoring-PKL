@@ -82,8 +82,8 @@ return [
     |--------------------------------------------------------------------------
     */
     'rekap' => [
-        // Rekap kehadiran/nilai hanya menghitung kehadiran yang sudah divalidasi (disetujui)
-        'only_validated' => (bool) env('PKL_REKAP_ONLY_VALIDATED', true),
+        // Rekap kehadiran/nilai hanya menghitung kehadiran yang sudah divalidasi (disetujui) jika true
+        'only_validated' => (bool) env('PKL_REKAP_ONLY_VALIDATED', false),
     ],
 
     /*

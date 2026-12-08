@@ -718,18 +718,38 @@ class PklAbsensiAktivitasDudiTest extends TestCase
 
     public function test_rekap_only_counts_validated_attendance_and_multi_mentor_dudi_and_ended_period(): void
     {
-        // Unvalidated attendance should NOT be counted in rekap hadir
+        // Pick a concluded past operational day within penempatanA (start = today - 5d)
+        $targetDate = now('Asia/Jakarta')->subDay();
+        while ($targetDate->isWeekend()) {
+            $targetDate = $targetDate->subDay();
+        }
+        $targetDateStr = $targetDate->toDateString();
+
+        // Count baseline alfa before inserting attendance for $targetDateStr
+        $absensiService = app(\App\Services\Interfaces\AbsensiServiceInterface::class);
+        $baselineRekap = $absensiService->calculateAttendance($this->penempatanA->id);
+        $baselineAlfaCount = $baselineRekap['summary']['alfa'];
+
         $pending = Absensi::create([
             'penempatan_pkl_id' => $this->penempatanA->id,
-            'tanggal' => now('Asia/Jakarta')->toDateString(),
+            'tanggal' => $targetDateStr,
             'jam_masuk' => '07:50:00',
             'status' => 'hadir',
             'status_validasi' => ValidasiStatus::MENUNGGU_VALIDASI->value,
         ]);
 
+        // 1. Default mode (only_validated = false): pending check-in IS counted as Hadir and NEVER as Bolos
         $rekapService = app(\App\Services\RekapAbsensiService::class);
+        $rekapDefault = $rekapService->getRekap($this->penempatanA->id);
+        $this->assertSame(1, $rekapDefault['hadir_tepat_waktu']);
+        $this->assertSame($baselineAlfaCount - 1, $rekapDefault['alfa']);
+
+        // 2. Strict mode (only_validated = true): pending excluded from Hadir until DUDI approves,
+        //    and STILL must NOT revert into Bolos/Alfa
+        config(['pkl.rekap.only_validated' => true]);
         $rekapPending = $rekapService->getRekap($this->penempatanA->id);
         $this->assertSame(0, $rekapPending['hadir_tepat_waktu']);
+        $this->assertSame($baselineAlfaCount - 1, $rekapPending['alfa']);
 
         // Second mentor attached to DUDI A via dudi_users can verify A's attendance
         $mentor2 = User::factory()->create(['name' => 'Pembimbing 2 DUDI A']);
@@ -745,6 +765,7 @@ class PklAbsensiAktivitasDudiTest extends TestCase
 
         $rekapApproved = $rekapService->getRekap($this->penempatanA->id);
         $this->assertSame(1, $rekapApproved['hadir_tepat_waktu']);
+        config(['pkl.rekap.only_validated' => false]);
 
         // Ended period blocks check-in
         $this->periode->update(['status' => 'selesai']);

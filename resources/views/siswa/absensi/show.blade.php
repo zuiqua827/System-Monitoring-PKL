@@ -3,6 +3,7 @@
      * @var \App\Models\Absensi $absensi
      */
     use App\Enums\AbsensiStatus;
+    use App\Enums\StatusValidasi;
 @endphp
 
 @extends('layouts.app')
@@ -69,12 +70,28 @@
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Masuk</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ?? '-' }}</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</p>
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Pulang</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ?? '-' }}</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</p>
                 </div>
+                @php
+                    $validasiEnum = StatusValidasi::tryFrom((string) ($absensi->status_validasi ?? ''));
+                @endphp
+                @if($validasiEnum)
+                <div class="bg-white px-6 py-4 sm:col-span-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Validasi DUDI</p>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $validasiEnum->badgeClasses() }}">
+                            {{ $validasiEnum->label() }}
+                        </span>
+                        @if($absensi->catatan_validasi)
+                            <span class="text-xs text-slate-600">{{ $absensi->catatan_validasi }}</span>
+                        @endif
+                    </div>
+                </div>
+                @endif
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Koordinat Masuk</p>
                     <p class="mt-1 text-sm font-medium text-slate-900">

@@ -9,6 +9,7 @@
      * @var bool $sudahCheckOut
      */
     use App\Enums\AbsensiStatus;
+    use App\Enums\StatusValidasi;
 @endphp
 
 @extends('layouts.app')
@@ -387,15 +388,23 @@
                             <tr class="transition hover:bg-slate-50">
                                 <td class="px-4 py-3.5 text-sm text-slate-500">{{ $absensis->firstItem() + $index }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-800">{{ $absensi->tanggal ? $absensi->tanggal->format('d/m/Y') : '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_masuk ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ?? '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
                                         $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+                                        $validasiEnum = StatusValidasi::tryFrom((string) ($absensi->status_validasi ?? ''));
                                     @endphp
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
-                                        {{ $badge['label'] }}
-                                    </span>
+                                    <div class="flex flex-col items-start gap-1">
+                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                            {{ $badge['label'] }}
+                                        </span>
+                                        @if($validasiEnum && in_array($absensi->status, ['hadir', 'terlambat'], true))
+                                            <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $validasiEnum->badgeClasses() }}">
+                                                {{ $validasiEnum->label() }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3.5 text-xs text-slate-500">
                                     @if($absensi->latitude_masuk !== null && $absensi->longitude_masuk !== null)

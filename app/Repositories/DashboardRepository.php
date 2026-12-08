@@ -539,17 +539,18 @@ class DashboardRepository implements DashboardRepositoryInterface
             ];
         }
 
-        $todayAbsensi = Absensi::where('penempatan_pkl_id', $penempatan->id)
-            ->whereDate('tanggal', today())
-            ->first();
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $today = \Illuminate\Support\Carbon::today($timezone)->toDateString();
+
+        $absensiService = app(\App\Services\Interfaces\AbsensiServiceInterface::class);
+        $todayAbsensi = $absensiService->getTodayAbsensi($penempatan->id);
 
         $aktivitasHariIni = Aktivitas::where('penempatan_pkl_id', $penempatan->id)
-            ->whereDate('tanggal', today())
+            ->whereDate('tanggal', $today)
             ->count();
 
         $totalAktivitas = Aktivitas::where('penempatan_pkl_id', $penempatan->id)->count();
 
-        $absensiService = app(\App\Services\Interfaces\AbsensiServiceInterface::class);
         $rekapData = $absensiService->getRekapAbsensiData($penempatan->id);
 
         $hariBerjalan = $rekapData['hari_berjalan'];

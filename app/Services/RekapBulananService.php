@@ -43,7 +43,7 @@ class RekapBulananService implements RekapBulananServiceInterface
     public function getMonthlyRecap(Siswa $siswa, int $month, int $year): array
     {
 
-        $timezone = (string) config('app.timezone', 'Asia/Jakarta');
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
 
         // Sanitize month and year
         if ($month < 1 || $month > 12) {

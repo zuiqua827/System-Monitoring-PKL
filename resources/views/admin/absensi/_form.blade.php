@@ -67,8 +67,8 @@
                 </div>
                 <div class="bg-white p-5">
                     <label for="jam_masuk" class="block text-sm font-semibold text-slate-700">Jam Masuk</label>
-                    <input type="time" id="jam_masuk" name="jam_masuk"
-                           value="{{ old('jam_masuk', isset($absensi->jam_masuk) ? $absensi->jam_masuk : '') }}"
+                    <input type="time" id="jam_masuk" name="jam_masuk" step="1"
+                           value="{{ old('jam_masuk', isset($absensi->jam_masuk) ? $absensi->jam_masuk->format('H:i:s') : '') }}"
                            class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                     @error('jam_masuk')
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
@@ -76,8 +76,8 @@
                 </div>
                 <div class="bg-white p-5">
                     <label for="jam_pulang" class="block text-sm font-semibold text-slate-700">Jam Pulang</label>
-                    <input type="time" id="jam_pulang" name="jam_pulang"
-                           value="{{ old('jam_pulang', isset($absensi->jam_keluar) ? $absensi->jam_keluar : '') }}"
+                    <input type="time" id="jam_pulang" name="jam_pulang" step="1"
+                           value="{{ old('jam_pulang', isset($absensi->jam_keluar) ? $absensi->jam_keluar->format('H:i:s') : '') }}"
                            class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                     @error('jam_pulang')
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>

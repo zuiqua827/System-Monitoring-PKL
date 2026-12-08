@@ -78,11 +78,11 @@
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Masuk</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ?? '-' }}</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</p>
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Pulang</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ?? '-' }}</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</p>
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Lokasi Masuk</p>

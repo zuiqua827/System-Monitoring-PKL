@@ -9,9 +9,9 @@ use App\Http\Requests\CheckInRequest;
 use App\Http\Requests\CheckOutRequest;
 use App\Models\PenempatanPKL;
 use App\Services\Interfaces\AbsensiServiceInterface;
-use Illuminate\Support\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
@@ -50,7 +50,8 @@ class AbsensiController extends Controller
         // Get active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
-            ->with(['dudi', 'periodePKL'])
+            ->with(['dudi', 'periodePKL', 'shift'])
+            ->latest('id')
             ->first();
 
         // Get today's absensi if exists
@@ -68,7 +69,8 @@ class AbsensiController extends Controller
                 'nis' => $siswa->nis,
             ];
         }
-        // Determine check-in/out status
+
+        // Determine check-in/out status
         $sudahCheckIn = $todayAbsensi !== null && $todayAbsensi->jam_masuk !== null;
         $sudahCheckOut = $todayAbsensi !== null && $todayAbsensi->jam_keluar !== null;
 
@@ -120,7 +122,6 @@ class AbsensiController extends Controller
      */
     public function checkIn(CheckInRequest $request): RedirectResponse
     {
-
         /** @var \App\Models\User $user */
         $user = Auth::user();
 
@@ -133,10 +134,10 @@ class AbsensiController extends Controller
                 ->with('error', 'Data siswa tidak ditemukan.');
         }
 
-
         // Find active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
+            ->latest('id')
             ->first();
 
         if ($penempatanAktif === null) {
@@ -191,6 +192,7 @@ class AbsensiController extends Controller
         // Find active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
+            ->latest('id')
             ->first();
 
         if ($penempatanAktif === null) {
@@ -243,7 +245,7 @@ class AbsensiController extends Controller
         }
 
         // Ensure siswa only sees own absensi
-        if ($absensi->penempatanPKL->siswa_id !== $siswa->id) {
+        if ($absensi->penempatanPKL?->siswa_id !== $siswa->id) {
             abort(403, 'Anda tidak berhak melihat absensi ini.');
         }
 
@@ -252,6 +254,7 @@ class AbsensiController extends Controller
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
+            'shift',
         ]);
 
         return view('siswa.absensi.show', compact('absensi'));
@@ -265,7 +268,7 @@ class AbsensiController extends Controller
         $user = Auth::user();
         $siswa = $user->siswa;
 
-        if ($siswa === null || $absensi->penempatanPKL->siswa_id !== $siswa->id) {
+        if ($siswa === null || $absensi->penempatanPKL?->siswa_id !== $siswa->id) {
             abort(403, 'Anda tidak berhak merevisi absensi ini.');
         }
 

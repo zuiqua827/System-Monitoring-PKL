@@ -21,6 +21,13 @@
             @csrf
             @method('PUT')
 
+            @if($aktivitas->status === 'ditolak')
+                <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 shadow-sm">
+                    <p class="font-bold">Catatan Penolakan ({{ $aktivitas->approvedBy?->name ?? $aktivitas->validatedBy?->name ?? 'Pembimbing' }})</p>
+                    <p class="mt-1 text-xs">{{ $aktivitas->rejected_reason ?: ($aktivitas->catatan_reviewer ?: ($aktivitas->catatan_guru ?: 'Perbaiki aktivitas ini lalu klik Simpan & Kirim Validasi.')) }}</p>
+                </div>
+            @endif
+
             @if ($errors->any())
                 <div class="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800 shadow-sm">
                     <p class="font-bold">Gagal memperbarui aktivitas. Periksa kembali isian berikut:</p>

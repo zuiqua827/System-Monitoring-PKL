@@ -147,4 +147,63 @@ class AktivitasUploadTest extends TestCase
         Storage::disk('public')->assertMissing($oldPath);
         Storage::disk('public')->assertExists($fresh->foto_kegiatan);
     }
+
+    public function test_siswa_aktivitas_idor_isolation_status_locks_and_rejected_edit_ui(): void
+    {
+        $approved = Aktivitas::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-05',
+            'judul' => 'Aktivitas Disetujui',
+            'deskripsi' => 'Sudah disetujui DUDI',
+            'status' => 'disetujui',
+        ]);
+
+        // Siswa cannot edit or delete already-approved aktivitas
+        $this->actingAs($this->siswaUser)->get(route('siswa.aktivitas.edit', $approved->id))->assertForbidden();
+        $this->actingAs($this->siswaUser)->put(route('siswa.aktivitas.update', $approved->id), ['judul' => 'Hack'])->assertForbidden();
+        $this->actingAs($this->siswaUser)->delete(route('siswa.aktivitas.destroy', $approved->id))->assertForbidden();
+
+        // Rejected aktivitas displays Perbaiki action on index and rejection note on edit page
+        $rejected = Aktivitas::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-05',
+            'judul' => 'Aktivitas Perlu Revisi',
+            'deskripsi' => 'Kurang detail',
+            'status' => 'ditolak',
+            'rejected_reason' => 'Mohon lengkapi hasil kerja',
+        ]);
+
+        $this->actingAs($this->siswaUser)->get(route('siswa.aktivitas.index'))
+            ->assertOk()
+            ->assertSee('Perbaiki')
+            ->assertSee(route('siswa.aktivitas.edit', $rejected->id));
+
+        $this->actingAs($this->siswaUser)->get(route('siswa.aktivitas.edit', $rejected->id))
+            ->assertOk()
+            ->assertSee('Catatan Penolakan')
+            ->assertSee('Mohon lengkapi hasil kerja');
+
+        // Another student cannot view/edit/delete first student's draft OR submit under first student's penempatan
+        $otherUser = User::factory()->create(['email_verified_at' => now()]);
+        $otherUser->assignRole(UserRole::SISWA->value);
+        Siswa::factory()->create(['user_id' => $otherUser->id]);
+
+        $draft = Aktivitas::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-05',
+            'judul' => 'Draft Siswa Pertama',
+            'deskripsi' => 'Rahasia',
+            'status' => 'draft',
+        ]);
+
+        $this->actingAs($otherUser)->get(route('siswa.aktivitas.show', $draft->id))->assertForbidden();
+        $this->actingAs($otherUser)->get(route('siswa.aktivitas.edit', $draft->id))->assertForbidden();
+        $this->actingAs($otherUser)->put(route('siswa.aktivitas.update', $draft->id), ['judul' => 'Hack'])->assertForbidden();
+        $this->actingAs($otherUser)->delete(route('siswa.aktivitas.destroy', $draft->id))->assertForbidden();
+        $this->actingAs($otherUser)->post(route('siswa.aktivitas.store'), [
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-05',
+            'judul' => 'Aktivitas Palsu',
+        ])->assertForbidden();
+    }
 }

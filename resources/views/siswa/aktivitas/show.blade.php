@@ -23,9 +23,21 @@
         </div>
 
         {{-- Informasi Aktivitas --}}
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-card-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-card-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
         <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
             <div class="border-b border-slate-100 px-6 py-5">
-                <div class="flex flex-col sm:flex-row gap-4 sm: sm:">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h3 class="text-base font-bold text-slate-900">Detail Aktivitas Harian</h3>
                         <p class="mt-1 text-sm text-slate-500">Informasi lengkap aktivitas PKL</p>

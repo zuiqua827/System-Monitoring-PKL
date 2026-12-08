@@ -15,6 +15,18 @@
     <div class="mx-auto max-w-7xl space-y-6">
 
         {{-- Status Penempatan Aktif --}}
+        @if(session('success'))
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-card-sm">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-card-sm">
+                {{ session('error') }}
+            </div>
+        @endif
+
         @if ($penempatanAktif)
             <div class="rounded-2xl border border-blue-200 bg-blue-50 px-5 py-4 shadow-card-sm">
                 <div class="flex items-center gap-3">
@@ -138,6 +150,8 @@
                                                 @csrf
                                                 <button type="submit" class="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">Kirim</button>
                                             </form>
+                                        @elseif($aktivitas->status === 'ditolak')
+                                            <a href="{{ route('siswa.aktivitas.edit', $aktivitas->id) }}" class="inline-flex items-center rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100">Perbaiki</a>
                                         @endif
                                     </div>
                                 </td>

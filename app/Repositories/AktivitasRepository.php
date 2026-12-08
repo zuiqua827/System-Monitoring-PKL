@@ -99,6 +99,7 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -140,6 +141,7 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -199,6 +201,7 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -255,6 +258,7 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 

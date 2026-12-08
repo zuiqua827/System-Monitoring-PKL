@@ -50,6 +50,8 @@ class AktivitasController extends Controller
         // Get active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
+            ->with(['dudi', 'periodePKL'])
+            ->latest('id')
             ->first();
 
         // Get paginated aktivitas history
@@ -117,9 +119,21 @@ class AktivitasController extends Controller
     {
         $this->authorize('create', Aktivitas::class);
 
-        try {
-            $data = $request->validated();
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $siswa = $user->siswa;
+        $data = $request->validated();
 
+        $penempatan = PenempatanPKL::with('periodePKL')->findOrFail((int) $data['penempatan_pkl_id']);
+        if ($siswa === null || $penempatan->siswa_id !== $siswa->id) {
+            abort(403, 'Anda tidak berhak mengisi aktivitas pada penempatan PKL ini.');
+        }
+        if (strtolower((string) $penempatan->status) !== 'aktif'
+            || ($penempatan->periodePKL !== null && strtolower((string) $penempatan->periodePKL->status) !== 'aktif')) {
+            abort(403, 'Penempatan atau periode PKL Anda sudah tidak aktif.');
+        }
+
+        try {
             if (config('pkl.aktivitas.require_check_in', true) && !$this->aktivitasService->hasCheckedInOnDate((int) $data['penempatan_pkl_id'], (string) $data['tanggal'])) {
                 return redirect()
                     ->route('siswa.absensi.index')
@@ -169,6 +183,7 @@ class AktivitasController extends Controller
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
             'validatedBy',
+            'approvedBy',
         ]);
 
         return view('siswa.aktivitas.show', compact('aktivitas'));
@@ -188,6 +203,8 @@ class AktivitasController extends Controller
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
+            'validatedBy',
+            'approvedBy',
         ]);
 
         return view('siswa.aktivitas.edit', compact('aktivitas'));

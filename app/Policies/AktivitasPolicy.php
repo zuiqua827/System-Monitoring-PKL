@@ -44,18 +44,16 @@ class AktivitasPolicy
      */
     public function view(User $user, Aktivitas $aktivitas): bool
     {
-        if ($user->hasPermissionTo('aktivitas.view')) {
-            return true;
-        }
-
         // Guru can only view aktivitas of students under their guidance
-        if ($user->hasRole('Guru') && $user->guru) {
-            return $aktivitas->penempatanPKL?->guru_id === $user->guru->id;
+        if ($user->hasRole('Guru')) {
+            $guru = $user->guru;
+            return $guru !== null && $aktivitas->penempatanPKL?->guru_id === $guru->id;
         }
 
         // Siswa can only view own aktivitas
-        if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id;
+        if ($user->hasRole('Siswa')) {
+            $siswa = $user->siswa;
+            return $siswa !== null && $aktivitas->penempatanPKL?->siswa_id === $siswa->id;
         }
 
         // DUDI can only view aktivitas of students in their company
@@ -64,7 +62,7 @@ class AktivitasPolicy
             return $dudi !== null && $aktivitas->penempatanPKL?->dudi_id === $dudi->id;
         }
 
-        return false;
+        return $user->hasPermissionTo('aktivitas.view');
     }
 
     /**
@@ -85,17 +83,15 @@ class AktivitasPolicy
      */
     public function update(User $user, Aktivitas $aktivitas): bool
     {
-        if ($user->hasPermissionTo('aktivitas.update')) {
-            return true;
-        }
-
-        // Siswa can edit own aktivitas that are still in draft or rejected (for revision)
-        if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id
+        // Siswa can edit own aktivitas only when status is draft or rejected (ditolak)
+        if ($user->hasRole('Siswa')) {
+            $siswa = $user->siswa;
+            return $siswa !== null
+                && $aktivitas->penempatanPKL?->siswa_id === $siswa->id
                 && in_array($aktivitas->status, ['draft', 'ditolak'], true);
         }
 
-        return false;
+        return $user->hasPermissionTo('aktivitas.update');
     }
 
     /**
@@ -103,17 +99,15 @@ class AktivitasPolicy
      */
     public function delete(User $user, Aktivitas $aktivitas): bool
     {
-        if ($user->hasPermissionTo('aktivitas.delete')) {
-            return true;
-        }
-
         // Siswa can only delete own aktivitas that are still in draft
-        if ($user->hasRole('Siswa') && $user->siswa) {
-            return $aktivitas->penempatanPKL?->siswa_id === $user->siswa->id
+        if ($user->hasRole('Siswa')) {
+            $siswa = $user->siswa;
+            return $siswa !== null
+                && $aktivitas->penempatanPKL?->siswa_id === $siswa->id
                 && $aktivitas->status === 'draft';
         }
 
-        return false;
+        return $user->hasPermissionTo('aktivitas.delete');
     }
 
     /**

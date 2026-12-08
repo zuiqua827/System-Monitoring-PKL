@@ -266,7 +266,7 @@
                     <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V4m8 3V4M5.5 9.5h13M7 20h10a2.5 2.5 0 0 0 2.5-2.5v-10A2.5 2.5 0 0 0 17 5H7a2.5 2.5 0 0 0-2.5 2.5v10A2.5 2.5 0 0 0 7 20Z" />
                     </svg>
-                    {{ now()->format('d M Y') }}
+                    {{ now('Asia/Jakarta')->format('d M Y') }}
                 </div>
 
                 <div class="relative" x-data="{ open: false }" @click.outside="open = false">

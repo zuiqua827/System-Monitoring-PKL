@@ -1,5 +1,5 @@
 <div>
-    <div class="flex flex-col sm:flex-row gap-4 sm: sm:">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h2 class="text-lg font-bold text-slate-900">Informasi Akun</h2>
             <p class="mt-1 text-sm text-slate-500">Perbarui informasi profil Anda.</p>

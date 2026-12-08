@@ -69,7 +69,7 @@ class SiswaController extends Controller
         }
 
         $penempatan = $this->penempatanPKLService->findOrFail($id);
-        if ($penempatan->dudi_id !== $dudi->id) {
+        if ($penempatan->dudi_id !== $dudi->id || $penempatan->status === 'dibatalkan') {
             abort(403, 'Anda tidak memiliki akses ke data siswa ini.');
         }
 

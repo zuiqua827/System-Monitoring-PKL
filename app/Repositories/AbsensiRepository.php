@@ -278,13 +278,15 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         $query = $this->newQuery()
             ->with([
                 'penempatanPKL',
-                'penempatanPKL.siswa',
+                'penempatanPKL.siswa.kelas.jurusan',
                 'penempatanPKL.guru',
                 'penempatanPKL.dudi',
                 'penempatanPKL.periodePKL',
+                'validatedBy',
             ])
             ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
-                $q->where('dudi_id', $dudiId);
+                $q->where('dudi_id', $dudiId)
+                  ->where('status', '!=', 'dibatalkan');
             });
 
         if ($statusValidasi !== null && $statusValidasi !== '') {

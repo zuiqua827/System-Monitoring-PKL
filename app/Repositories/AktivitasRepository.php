@@ -220,14 +220,16 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
         $query = $this->newQuery()
             ->with([
                 'penempatanPKL',
-                'penempatanPKL.siswa',
+                'penempatanPKL.siswa.kelas.jurusan',
                 'penempatanPKL.guru',
                 'penempatanPKL.dudi',
                 'penempatanPKL.periodePKL',
+                'approvedBy',
                 'validatedBy',
             ])
             ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
-                $q->where('dudi_id', $dudiId);
+                $q->where('dudi_id', $dudiId)
+                  ->where('status', '!=', 'dibatalkan');
             });
 
         if ($keyword !== null && $keyword !== '') {

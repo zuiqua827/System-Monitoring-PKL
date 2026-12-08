@@ -398,15 +398,15 @@ class DashboardRepository implements DashboardRepositoryInterface
 
     public function countAbsensiHariIniByDudi(int $dudiId): int
     {
-        return Absensi::whereDate('tanggal', today())
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+        return Absensi::whereDate('tanggal', today('Asia/Jakarta'))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
     public function countAktivitasHariIniByDudi(int $dudiId): int
     {
-        return Aktivitas::whereDate('tanggal', today())
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+        return Aktivitas::whereDate('tanggal', today('Asia/Jakarta'))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
@@ -415,9 +415,9 @@ class DashboardRepository implements DashboardRepositoryInterface
     {
         $results = [];
         for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i);
+            $date = today('Asia/Jakarta')->subDays($i);
             $stats = Absensi::whereDate('tanggal', $date)
-                ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+                ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
                 ->selectRaw("
                     COUNT(*) as total,
                     SUM(CASE WHEN status = 'hadir' OR status = 'terlambat' THEN 1 ELSE 0 END) as hadir
@@ -437,9 +437,9 @@ class DashboardRepository implements DashboardRepositoryInterface
     {
         $results = [];
         for ($i = 6; $i >= 0; $i--) {
-            $date = today()->subDays($i);
+            $date = today('Asia/Jakarta')->subDays($i);
             $count = Aktivitas::whereDate('tanggal', $date)
-                ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+                ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
                 ->count();
             $results[] = [
                 'tanggal' => $date->format('Y-m-d'),
@@ -452,7 +452,7 @@ class DashboardRepository implements DashboardRepositoryInterface
     public function countAktivitasMenungguValidasiByDudi(int $dudiId): int
     {
         return Aktivitas::where('status', 'menunggu_validasi')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
 
@@ -474,9 +474,9 @@ class DashboardRepository implements DashboardRepositoryInterface
         $activities = [];
 
         // Recent check-ins
-        $checkIns = Absensi::whereDate('tanggal', today())
+        $checkIns = Absensi::whereDate('tanggal', today('Asia/Jakarta'))
             ->whereNotNull('jam_masuk')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->with('penempatanPKL.siswa')
             ->latest('jam_masuk')
             ->take($limit)
@@ -491,9 +491,9 @@ class DashboardRepository implements DashboardRepositoryInterface
         $activities = array_merge($activities, $checkIns->toArray());
 
         // Recent check-outs
-        $checkOuts = Absensi::whereDate('tanggal', today())
+        $checkOuts = Absensi::whereDate('tanggal', today('Asia/Jakarta'))
             ->whereNotNull('jam_keluar')
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->with('penempatanPKL.siswa')
             ->latest('jam_keluar')
             ->take($limit)
@@ -510,11 +510,11 @@ class DashboardRepository implements DashboardRepositoryInterface
         // Recent aktivitas
         $aktivitas = Aktivitas::latest()
             ->take($limit)
-            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId))
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->with('penempatanPKL.siswa')
             ->get()
             ->map(fn ($a) => [
-                'waktu' => $a->created_at->format('H:i'),
+                'waktu' => $a->created_at?->timezone('Asia/Jakarta')->format('H:i') ?? '00:00',
                 'deskripsi' => ($a->penempatanPKL->siswa->nama ?? 'Siswa') . ' membuat aktivitas: ' . $a->judul,
                 'tipe' => 'aktivitas',
                 'user' => $a->penempatanPKL->siswa->nama ?? '-',

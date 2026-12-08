@@ -5,7 +5,21 @@
 @section('content')
 <div class="px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-7xl space-y-6">
-
+        @if(session('success'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-sm">{{ session('success') }}</div>
+        @endif
+        @if(session('error'))
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
+        @endif
+        @if($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                <ul class="list-disc pl-5 space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         {{-- Header --}}
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -24,7 +38,7 @@
 
         {{-- Filters --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card-sm">
-            <form method="GET" action="{{ route('dudi.penilaian.index') }}" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <form method="GET" action="{{ route('dudi.penilaian.index') }}" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                 <div class="relative lg:col-span-2">
                     <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center ps-3.5 text-slate-400">
                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -41,9 +55,17 @@
                         <option value="final" {{ request('status') === 'final' ? 'selected' : '' }}>Final</option>
                     </select>
                 </div>
+                <div>
+                    <select name="periode_id" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <option value="">Semua Periode</option>
+                        @foreach($periodeList as $periode)
+                            <option value="{{ $periode->id }}" {{ (string) request('periode_id') === (string) $periode->id ? 'selected' : '' }}>{{ $periode->nama }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="flex items-center gap-2">
                     <button type="submit" class="inline-flex flex-1 justify-center items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">Filter</button>
-                    @if(request()->anyFilled(['search', 'status']))
+                    @if(request()->anyFilled(['search', 'status', 'periode_id']))
                         <a href="{{ route('dudi.penilaian.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Reset</a>
                     @endif
                 </div>
@@ -71,16 +93,21 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-500">{{ ($penilaianList->firstItem() ?? 0) + $index }}</td>
                                 <td class="px-4 py-3.5 text-sm font-medium text-slate-900">{{ $penilaian->penempatanPKL?->siswa?->nama ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $penilaian->penempatanPKL?->guru?->nama ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm font-bold text-slate-900">{{ $penilaian->nilai_akhir ?? '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm font-bold text-slate-900">{{ $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">
-                                    @if($penilaian->predikat === 'A')
-                                        <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">A (Sangat Baik)</span>
-                                    @elseif($penilaian->predikat === 'B')
-                                        <span class="inline-flex items-center rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-800">B (Baik)</span>
-                                    @elseif($penilaian->predikat === 'C')
-                                        <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">C (Cukup)</span>
-                                    @elseif($penilaian->predikat === 'D' || $penilaian->predikat === 'E')
-                                        <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">{{ $penilaian->predikat }} (Kurang)</span>
+                                    @php
+                                        $predikatLabels = [
+                                            'A+' => 'A+ (Sangat Memuaskan)',
+                                            'A' => 'A (Sangat Baik)',
+                                            'B' => 'B (Baik)',
+                                            'C' => 'C (Cukup)',
+                                            'D' => 'D (Kurang)',
+                                            'E' => 'E (Kurang)',
+                                        ];
+                                        $predikatText = $penilaian->predikat ? ($predikatLabels[$penilaian->predikat] ?? $penilaian->predikat) : null;
+                                    @endphp
+                                    @if($predikatText)
+                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ \App\Services\PenilaianService::getPredikatBadgeClasses($penilaian->predikat) }}">{{ $predikatText }}</span>
                                     @else
                                         -
                                     @endif
@@ -111,7 +138,7 @@
                                             </svg>
                                         </div>
                                         <p class="text-sm font-semibold text-slate-700">
-                                            @if(request()->anyFilled(['search', 'status']))
+                                            @if(request()->anyFilled(['search', 'status', 'periode_id']))
                                                 Tidak ada hasil untuk filter yang dipilih.
                                             @else
                                                 Belum ada data penilaian.

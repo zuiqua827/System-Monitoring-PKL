@@ -11,6 +11,15 @@
         @if (session('error'))
             <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
         @endif
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                <ul class="list-disc pl-5 space-y-1">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -21,7 +30,7 @@
         </div>
 
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card-sm">
-            <form method="GET" action="{{ route('dudi.aktivitas.index') }}" class="grid gap-4 sm:grid-cols-5 sm:items-center">
+            <form method="GET" action="{{ route('dudi.aktivitas.index') }}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 sm:items-center">
                 <div class="sm:col-span-2">
                     <div class="relative">
                         <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center ps-3.5 text-slate-400">
@@ -46,9 +55,19 @@
                         <option value="ditolak" {{ request('status') === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
                     </select>
                 </div>
+                <div>
+                    <select name="periode_id" class="block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <option value="">Semua Periode</option>
+                        @foreach($periodeList as $periode)
+                            <option value="{{ $periode->id }}" {{ (string) request('periode_id') === (string) $periode->id ? 'selected' : '' }}>
+                                {{ $periode->nama }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
                 <div class="flex items-center gap-2">
                     <button type="submit" class="inline-flex flex-1 justify-center items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">Filter</button>
-                    @if(request()->anyFilled(['search', 'tanggal', 'status']))
+                    @if(request()->anyFilled(['search', 'tanggal', 'status', 'periode_id']))
                         <a href="{{ route('dudi.aktivitas.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Reset</a>
                     @endif
                 </div>
@@ -95,7 +114,7 @@
                                 <td class="px-4 py-3.5 text-sm font-medium text-slate-900">{{ $aktivitas->penempatanPKL?->siswa?->nama ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-900">{{ Str::limit($aktivitas->judul, 40) }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">
-                                    {{ \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') }} - {{ \Carbon\Carbon::parse($aktivitas->jam_selesai)->format('H:i') }}
+                                    {{ $aktivitas->jam_mulai ? \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') : '-' }} - {{ $aktivitas->jam_selesai ? \Carbon\Carbon::parse($aktivitas->jam_selesai)->format('H:i') : '-' }}
                                 </td>
                                 <td class="px-4 py-3.5">
                                     @php
@@ -106,9 +125,9 @@
                                             'ditolak' => 'bg-red-100 text-red-800',
                                         ];
                                         $color = $statusColors[$aktivitas->status] ?? 'bg-slate-100 text-slate-800';
-                                        $statusLabel = str_replace('_', ' ', $aktivitas->status);
+                                        $statusLabel = \App\Enums\AktivitasStatus::tryFrom((string) $aktivitas->status)?->label() ?? ucwords(str_replace('_', ' ', (string) $aktivitas->status));
                                     @endphp
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold capitalize {{ $color }}">
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $color }}">
                                         {{ $statusLabel }}
                                     </span>
                                 </td>

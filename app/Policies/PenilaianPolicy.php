@@ -42,11 +42,12 @@ class PenilaianPolicy
     public function view(User $user, Penilaian $penilaian): bool
     {
         if ($user->hasPermissionTo('penilaian.view')) {
-            // DUDI can view penilaian of students under their company
+            // DUDI can view penilaian of non-canceled students under their company
             if ($user->hasRole('DUDI')) {
                 $dudi = $user->getEffectiveDudi();
-                if ($dudi !== null) {
-                    return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
+                $penempatan = $penilaian->penempatanPKL;
+                if ($dudi !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                    return $penempatan->dudi_id === $dudi->id;
                 }
                 return false;
             }
@@ -97,10 +98,11 @@ class PenilaianPolicy
                 return false;
             }
 
-            // DUDI can only edit penilaian of their own students
+            // DUDI can only edit penilaian of their own non-canceled students
             $dudi = $user->getEffectiveDudi();
-            if ($dudi !== null) {
-                return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
+            $penempatan = $penilaian->penempatanPKL;
+            if ($dudi !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                return $penempatan->dudi_id === $dudi->id;
             }
 
             return false;
@@ -145,8 +147,9 @@ class PenilaianPolicy
             }
 
             $dudi = $user->getEffectiveDudi();
-            if ($dudi !== null) {
-                return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
+            $penempatan = $penilaian->penempatanPKL;
+            if ($dudi !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                return $penempatan->dudi_id === $dudi->id;
             }
 
             return false;

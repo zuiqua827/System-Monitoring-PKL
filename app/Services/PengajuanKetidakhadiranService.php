@@ -70,6 +70,7 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
         return $this->pengajuanRepository->getByDudiPaginated(
             dudiId: $dudiId,
             status: $filters['status'] ?? null,
+            search: $filters['search'] ?? null,
             sortBy: $filters['sort_by'] ?? 'tanggal',
             sortDirection: $filters['sort_direction'] ?? 'desc',
             perPage: (int) ($filters['per_page'] ?? 15),

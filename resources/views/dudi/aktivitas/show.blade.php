@@ -5,7 +5,21 @@
 @section('content')
 <div class="px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-7xl space-y-6">
-
+        @if (session('success'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-sm">{{ session('success') }}</div>
+        @endif
+        @if (session('error'))
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
+        @endif
+        @if ($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                <ul class="list-disc pl-5 space-y-1">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -46,11 +60,11 @@
                             @endif
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Waktu Mulai</dt>
-                                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') }}</dd>
+                                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->jam_mulai ? \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') : '-' }}</dd>
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Waktu Selesai</dt>
-                                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ \Carbon\Carbon::parse($aktivitas->jam_selesai)->format('H:i') }}</dd>
+                                <dd class="mt-1 text-sm font-semibold text-slate-900">{{ $aktivitas->jam_selesai ? \Carbon\Carbon::parse($aktivitas->jam_selesai)->format('H:i') : '-' }}</dd>
                             </div>
                             <div class="sm:col-span-2">
                                 <dt class="text-sm font-medium text-slate-500">Deskripsi Kegiatan</dt>
@@ -124,9 +138,15 @@
                                     <p class="text-sm text-slate-700">{{ $aktivitas->catatan_reviewer ?? $aktivitas->catatan_guru ?? 'Tidak ada catatan.' }}</p>
                                 </div>
                             </div>
-                            @if($aktivitas->validatedBy)
+                            @php
+                                $validator = $aktivitas->approvedBy ?? $aktivitas->validatedBy;
+                                $validatedAt = $aktivitas->approved_at ?? $aktivitas->validated_at;
+                            @endphp
+                            @if($validator || $validatedAt)
                                 <div class="mt-4">
-                                    <p class="text-xs text-slate-500">Divalidasi oleh: {{ $aktivitas->validatedBy->name }} ({{ \Carbon\Carbon::parse($aktivitas->validated_at)->format('d M Y H:i') }})</p>
+                                    <p class="text-xs text-slate-500">
+                                        Divalidasi oleh: {{ $validator?->name ?? '-' }} ({{ $validatedAt ? \Carbon\Carbon::parse($validatedAt)->format('d M Y H:i') : '-' }})
+                                    </p>
                                 </div>
                             @endif
                         @endif

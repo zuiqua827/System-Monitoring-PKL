@@ -30,7 +30,7 @@ class DashboardController extends Controller
         $user = Auth::user();
 
         /** @var \App\Models\Dudi|null $dudi */
-        $dudi = $user->dudi;
+        $dudi = $user?->getEffectiveDudi();
 
         if ($dudi === null) {
             abort(403, 'Data DUDI tidak ditemukan.');

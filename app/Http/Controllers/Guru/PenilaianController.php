@@ -162,7 +162,7 @@ class PenilaianController extends Controller
                 }
             } elseif ($user->hasRole('DUDI')) {
                 $dudi = $user->getEffectiveDudi();
-                if ($dudi === null || $penempatan->dudi_id !== $dudi->id) {
+                if ($dudi === null || $penempatan->dudi_id !== $dudi->id || $penempatan->status === 'dibatalkan') {
                     abort(403, 'Anda tidak berhak mengakses data kehadiran penempatan ini.');
                 }
             } else {

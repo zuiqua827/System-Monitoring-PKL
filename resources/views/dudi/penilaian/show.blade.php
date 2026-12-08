@@ -5,6 +5,22 @@
 @section('content')
 <div class="px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-7xl space-y-6">
+        @if(session('success'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800 shadow-sm">{{ session('success') }}</div>
+        @endif
+        @if(session('error'))
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
+        @endif
+        @if($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
+                <ul class="list-disc pl-5 space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Data Penilaian</p>
@@ -120,12 +136,12 @@
                     <div class="p-6 text-center">
                         <div class="mb-4">
                             <p class="text-sm font-medium text-blue-600">Nilai Akhir</p>
-                            <p class="text-5xl font-black text-blue-900 mt-2">{{ $penilaian->nilai_akhir ?? '-' }}</p>
+                            <p class="text-5xl font-black text-blue-900 mt-2">{{ $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}</p>
                         </div>
                         <div>
                             <p class="text-sm font-medium text-blue-600 mb-2">Predikat Nilai Akhir</p>
                             @if($penilaian->predikat)
-                                <span class="inline-flex items-center rounded-full bg-emerald-100 px-4 py-2 text-sm font-bold text-emerald-800">{{ $penilaian->predikat }}</span>
+                                <span class="inline-flex items-center rounded-full px-4 py-2 text-sm font-bold {{ \App\Services\PenilaianService::getPredikatBadgeClasses($penilaian->predikat) }}">{{ $penilaian->predikat }}</span>
                             @else
                                 <span class="inline-flex items-center rounded-full bg-slate-100 px-4 py-2 text-sm font-bold text-slate-800">Belum ada predikat</span>
                             @endif

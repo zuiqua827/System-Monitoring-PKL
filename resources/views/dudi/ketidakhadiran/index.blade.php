@@ -36,7 +36,11 @@
 
         {{-- Filter --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card-sm">
-            <form method="GET" action="{{ route('dudi.ketidakhadiran.index') }}" class="flex flex-wrap items-center flex-wrap gap-3">
+            <form method="GET" action="{{ route('dudi.ketidakhadiran.index') }}" class="flex flex-wrap items-center gap-3">
+                <div class="flex-1 min-w-[220px]">
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama siswa atau NIS..."
+                           class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-slate-900 shadow-sm placeholder-slate-400 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                </div>
                 <div>
                     <select name="status" class="block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-4 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">Semua Status</option>
@@ -46,7 +50,7 @@
                     </select>
                 </div>
                 <button type="submit" class="inline-flex items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">Filter</button>
-                @if(request('status'))
+                @if(request()->anyFilled(['search', 'status']))
                     <a href="{{ route('dudi.ketidakhadiran.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Reset</a>
                 @endif
             </form>
@@ -69,12 +73,12 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse($pengajuans as $index => $p)
                             <tr class="transition hover:bg-slate-50">
-                                <td class="px-4 py-3.5 text-sm text-slate-500">{{ $pengajuans->firstItem() + $index }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-500">{{ ($pengajuans->firstItem() ?? 0) + $index }}</td>
                                 <td class="px-4 py-3.5">
-                                    <div class="font-medium text-slate-900">{{ $p->penempatanPKL->siswa->nama }}</div>
-                                    <div class="text-xs text-slate-500">{{ $p->penempatanPKL->siswa->nis }}</div>
+                                    <div class="font-medium text-slate-900">{{ $p->penempatanPKL?->siswa?->nama ?? '-' }}</div>
+                                    <div class="text-xs text-slate-500">{{ $p->penempatanPKL?->siswa?->nis ?? '-' }}</div>
                                 </td>
-                                <td class="px-4 py-3.5 text-sm text-slate-800">{{ $p->tanggal->format('d/m/Y') }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-800">{{ $p->tanggal?->format('d/m/Y') ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600 capitalize">
                                     @if($p->jenis === 'izin')
                                         <span class="inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Izin</span>

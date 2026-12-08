@@ -46,7 +46,7 @@ class PenilaianController extends Controller
 
         $penilaianList = $this->penilaianService->getDudiPenilaianPaginated($dudi->id, $filters);
 
-        $periodeList = \App\Models\PeriodePKL::where('status', 'aktif')->get();
+        $periodeList = \App\Models\PeriodePKL::orderByDesc('id')->get();
 
         return view('dudi.penilaian.index', compact('penilaianList', 'periodeList'));
     }
@@ -61,9 +61,7 @@ class PenilaianController extends Controller
         $penilaian = $this->penilaianService->findOrFail($id);
         $penilaian->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'dinilaiOleh']);
 
-        if ($penilaian->penempatanPKL?->dudi_id !== $dudi->id) {
-            abort(403, 'Anda tidak memiliki akses ke penilaian ini.');
-        }
+        $this->authorize('view', $penilaian);
 
         return view('dudi.penilaian.show', compact('penilaian'));
     }
@@ -72,15 +70,46 @@ class PenilaianController extends Controller
     {
         $this->authorize('create', Penilaian::class);
 
-        return view('dudi.penilaian.create');
+        $dudi = Auth::user()?->getEffectiveDudi();
+        if ($dudi === null) {
+            abort(403, 'Data DUDI tidak ditemukan.');
+        }
+
+        $penempatanOptions = \App\Models\PenempatanPKL::with(['siswa', 'guru', 'periodePKL'])
+            ->where('dudi_id', $dudi->id)
+            ->where('status', '!=', 'dibatalkan')
+            ->whereDoesntHave('penilaian')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('dudi.penilaian.create', compact('penempatanOptions'));
     }
 
     public function store(StorePenilaianRequest $request): RedirectResponse
     {
         $this->authorize('create', Penilaian::class);
 
+        $dudi = Auth::user()?->getEffectiveDudi();
+        if ($dudi === null) {
+            abort(403, 'Data DUDI tidak ditemukan.');
+        }
+
+        $validated = $request->validated();
+        $penempatan = \App\Models\PenempatanPKL::with('penilaian')->find($validated['penempatan_pkl_id'] ?? null);
+
+        if ($penempatan === null || $penempatan->dudi_id !== $dudi->id || $penempatan->status === 'dibatalkan') {
+            abort(403, 'Anda tidak memiliki akses untuk menilai penempatan siswa ini.');
+        }
+
+        if ($penempatan->penilaian !== null && $penempatan->penilaian->status === 'final') {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Penilaian siswa ini sudah difinalisasi dan tidak dapat diubah.');
+        }
+
         try {
-            $this->penilaianService->store($request->validated());
+            $this->penilaianService->store($validated);
 
             return redirect()
                 ->route('dudi.penilaian.index')

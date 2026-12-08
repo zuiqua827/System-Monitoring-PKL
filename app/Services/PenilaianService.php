@@ -41,17 +41,31 @@ class PenilaianService extends Service implements PenilaianServiceInterface
     }
 
     /**
+     * Parse optional positive integer filter input safely under strict typing.
+     */
+    private function parseOptionalPositiveInt(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        $parsed = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $parsed !== false ? $parsed : null;
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function getGuruPenilaianPaginated(int $guruId, array $filters = []): LengthAwarePaginator
     {
         return $this->penilaianRepository->getByGuruPaginated(
             guruId: $guruId,
-            keyword: $filters['search'] ?? null,
-            status: $filters['status'] ?? null,
-            periodeId: $filters['periode_id'] ?? null,
-            sortBy: $filters['sort_by'] ?? 'created_at',
-            sortDirection: $filters['sort_direction'] ?? 'desc',
+            keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
+            status: is_string($filters['status'] ?? null) ? trim((string) $filters['status']) : null,
+            periodeId: $this->parseOptionalPositiveInt($filters['periode_id'] ?? null),
+            sortBy: (string) ($filters['sort_by'] ?? 'created_at'),
+            sortDirection: (string) ($filters['sort_direction'] ?? 'desc'),
             perPage: (int) ($filters['per_page'] ?? 15),
         );
     }
@@ -61,15 +75,11 @@ class PenilaianService extends Service implements PenilaianServiceInterface
      */
     public function getGuruPlacementMonitorPaginated(int $guruId, array $filters = []): LengthAwarePaginator
     {
-        $periodeId = isset($filters['periode_id']) && $filters['periode_id'] !== ''
-            ? (int) $filters['periode_id']
-            : null;
-
         return $this->penilaianRepository->getGuruPlacementMonitorPaginated(
             guruId: $guruId,
             keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
             status: is_string($filters['status'] ?? null) ? trim((string) $filters['status']) : null,
-            periodeId: $periodeId,
+            periodeId: $this->parseOptionalPositiveInt($filters['periode_id'] ?? null),
             sortBy: (string) ($filters['sort_by'] ?? 'created_at'),
             sortDirection: (string) ($filters['sort_direction'] ?? 'desc'),
             perPage: (int) ($filters['per_page'] ?? 15),
@@ -81,14 +91,10 @@ class PenilaianService extends Service implements PenilaianServiceInterface
      */
     public function getGuruPenilaianStats(int $guruId, array $filters = []): array
     {
-        $periodeId = isset($filters['periode_id']) && $filters['periode_id'] !== ''
-            ? (int) $filters['periode_id']
-            : null;
-
         return $this->penilaianRepository->getGuruPenilaianStats(
             guruId: $guruId,
             keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
-            periodeId: $periodeId,
+            periodeId: $this->parseOptionalPositiveInt($filters['periode_id'] ?? null),
         );
     }
 
@@ -99,11 +105,11 @@ class PenilaianService extends Service implements PenilaianServiceInterface
     {
         return $this->penilaianRepository->getByDudiPaginated(
             dudiId: $dudiId,
-            keyword: $filters['search'] ?? null,
-            status: $filters['status'] ?? null,
-            periodeId: $filters['periode_id'] ?? null,
-            sortBy: $filters['sort_by'] ?? 'created_at',
-            sortDirection: $filters['sort_direction'] ?? 'desc',
+            keyword: is_string($filters['search'] ?? null) ? trim((string) $filters['search']) : null,
+            status: is_string($filters['status'] ?? null) ? trim((string) $filters['status']) : null,
+            periodeId: $this->parseOptionalPositiveInt($filters['periode_id'] ?? null),
+            sortBy: (string) ($filters['sort_by'] ?? 'created_at'),
+            sortDirection: (string) ($filters['sort_direction'] ?? 'desc'),
             perPage: (int) ($filters['per_page'] ?? 15),
         );
     }

@@ -11,7 +11,7 @@
             <p class="mt-2 max-w-2xl text-sm text-slate-500">Rekapitulasi data Siswa, Absensi, Aktivitas, dan Penilaian khusus untuk siswa yang ditempatkan di perusahaan Anda.</p>
         </div>
 
-        <div class="grid gap-6 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {{-- Laporan Siswa & Penempatan --}}
             <article class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm flex flex-col justify-between transition hover:-translate-y-0.5 hover:shadow-card-md">
                 <div>

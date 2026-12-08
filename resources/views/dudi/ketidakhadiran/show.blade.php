@@ -49,8 +49,8 @@
             <div class="border-b border-slate-100 bg-slate-50 px-6 py-5">
                 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <h3 class="text-base font-bold text-slate-900">{{ $pengajuan->penempatanPKL->siswa->nama }}</h3>
-                        <p class="text-sm text-slate-500">NIS: {{ $pengajuan->penempatanPKL->siswa->nis }}</p>
+                        <h3 class="text-base font-bold text-slate-900">{{ $pengajuan->penempatanPKL?->siswa?->nama ?? '-' }}</h3>
+                        <p class="text-sm text-slate-500">NIS: {{ $pengajuan->penempatanPKL?->siswa?->nis ?? '-' }}</p>
                     </div>
                     <div>
                         @if($pengajuan->status === 'menunggu')
@@ -68,7 +68,7 @@
                 <dl class="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2">
                     <div>
                         <dt class="text-sm font-medium text-slate-500">Tanggal Pengajuan</dt>
-                        <dd class="mt-1 text-sm text-slate-900">{{ $pengajuan->tanggal->format('d F Y') }}</dd>
+                        <dd class="mt-1 text-sm text-slate-900">{{ $pengajuan->tanggal?->format('d F Y') ?? '-' }}</dd>
                     </div>
                     <div>
                         <dt class="text-sm font-medium text-slate-500">Jenis Ketidakhadiran</dt>
@@ -116,11 +116,15 @@
                 </form>
             </div>
             @else
-                @if($pengajuan->catatan_validasi)
+                @if($pengajuan->catatan_validasi || $pengajuan->validated_at)
                 <div class="border-t border-slate-100 bg-slate-50 px-6 py-6">
-                    <h4 class="text-sm font-medium text-slate-500">Catatan Validasi:</h4>
-                    <p class="mt-1 text-sm text-slate-900">{{ $pengajuan->catatan_validasi }}</p>
-                    <p class="mt-2 text-xs text-slate-500">Divallidasi pada: {{ $pengajuan->validated_at?->format('d M Y, H:i') }}</p>
+                    @if($pengajuan->catatan_validasi)
+                        <h4 class="text-sm font-medium text-slate-500">Catatan Validasi:</h4>
+                        <p class="mt-1 text-sm text-slate-900">{{ $pengajuan->catatan_validasi }}</p>
+                    @endif
+                    <p class="mt-2 text-xs text-slate-500">
+                        Divalidasi{{ $pengajuan->validator ? ' oleh ' . $pengajuan->validator->name : '' }} pada: {{ $pengajuan->validated_at?->format('d M Y, H:i') ?? '-' }}
+                    </p>
                 </div>
                 @endif
             @endif

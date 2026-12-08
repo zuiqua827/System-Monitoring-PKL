@@ -27,10 +27,14 @@
             </div>
         </div>
 
+        @if(session('error'))
+            <div class="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
+        @endif
+
         {{-- Filter Form --}}
         <div class="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm">
             <form action="{{ route('dudi.laporan.siswa') }}" method="GET">
-                <div class="grid gap-4 sm:grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                     <div>
                         <label for="periode_id" class="block text-xs font-semibold text-slate-700">Periode</label>
                         <select name="periode_id" id="periode_id" class="mt-1 block w-full rounded-xl border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
@@ -101,14 +105,18 @@
                                 <td class="px-6 py-4">
                                     <p class="font-bold text-slate-900">{{ $item->siswa->nama ?? '-' }}</p>
                                     <p class="text-xs text-slate-500">NIS: {{ $item->siswa->nis ?? '-' }}</p>
-                                    <p class="mt-1 text-xs font-medium text-blue-600">{{ $item->siswa->kelas->nama ?? '-' }} - {{ $item->siswa->kelas->jurusan->singkatan ?? '-' }}</p>
+                                    <p class="mt-1 text-xs font-medium text-blue-600">{{ $item->siswa?->kelas?->nama ?? '-' }} - {{ $item->siswa?->kelas?->jurusan?->kode ?: ($item->siswa?->kelas?->jurusan?->nama ?? '-') }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
                                     <p class="font-semibold">{{ $item->guru->nama ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-500">
-                                    <p>{{ $item->periodePkl->nama ?? '-' }}</p>
-                                    <p class="text-xs">{{ $item->tanggal_mulai?->format('d M Y') ?? '-' }} - {{ $item->tanggal_selesai?->format('d M Y') ?? '-' }}</p>
+                                    @php
+                                        $mulai = $item->tanggal_mulai ?? $item->periodePKL?->tanggal_mulai;
+                                        $selesai = $item->tanggal_selesai ?? $item->periodePKL?->tanggal_selesai;
+                                    @endphp
+                                    <p>{{ $item->periodePKL?->nama ?? '-' }}</p>
+                                    <p class="text-xs">{{ $mulai ? \Carbon\Carbon::parse($mulai)->format('d M Y') : '-' }} - {{ $selesai ? \Carbon\Carbon::parse($selesai)->format('d M Y') : '-' }}</p>
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm">
                                     @php

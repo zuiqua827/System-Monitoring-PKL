@@ -18,6 +18,28 @@
             </a>
         </div>
 
+        @if(session('success'))
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('error'))
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+                {{ session('error') }}
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+                <ul class="list-disc pl-5 space-y-1">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <div class="grid gap-6 lg:grid-cols-3">
             <div class="lg:col-span-2 space-y-6">
                 <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm overflow-hidden">
@@ -48,7 +70,7 @@
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Telepon Siswa</dt>
-                                <dd class="mt-1 text-sm text-slate-900">{{ $penempatan->siswa?->telepon ?? '-' }}</dd>
+                                <dd class="mt-1 text-sm text-slate-900">{{ $penempatan->siswa?->no_telepon ?: '-' }}</dd>
                             </div>
                         </dl>
                     </div>
@@ -70,7 +92,7 @@
                             </div>
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Telepon Guru</dt>
-                                <dd class="mt-1 text-sm text-slate-900">{{ $penempatan->guru?->telepon ?? '-' }}</dd>
+                                <dd class="mt-1 text-sm text-slate-900">{{ $penempatan->guru?->no_hp ?: '-' }}</dd>
                             </div>
                         </dl>
                     </div>
@@ -91,8 +113,12 @@
                             <div>
                                 <dt class="text-sm font-medium text-slate-500">Tanggal Pelaksanaan</dt>
                                 <dd class="mt-1 text-sm text-slate-900">
-                                    {{ \Carbon\Carbon::parse($penempatan->tanggal_mulai)->format('d M Y') }} - 
-                                    {{ \Carbon\Carbon::parse($penempatan->tanggal_selesai)->format('d M Y') }}
+                                    @php
+                                        $tglMulai = $penempatan->tanggal_mulai ?? $penempatan->periodePKL?->tanggal_mulai;
+                                        $tglSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
+                                    @endphp
+                                    {{ $tglMulai ? \Carbon\Carbon::parse($tglMulai)->format('d M Y') : '-' }} -
+                                    {{ $tglSelesai ? \Carbon\Carbon::parse($tglSelesai)->format('d M Y') : '-' }}
                                 </dd>
                             </div>
                             <div>

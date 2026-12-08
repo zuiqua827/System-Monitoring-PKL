@@ -32,8 +32,8 @@ class AbsensiController extends Controller
 
         $absensiList = $this->absensiService->getDudiAbsensiPaginated($dudi->id, $filters);
 
-        // Required for filter dropdowns if we want to show periode (fetch from PeriodePKLRepository)
-        $periodeList = \App\Models\PeriodePKL::where('status', 'aktif')->get();
+        // Fetch all PKL periods so completed/archive periods remain filterable
+        $periodeList = \App\Models\PeriodePKL::orderByDesc('id')->get();
 
         return view('dudi.absensi.index', compact('absensiList', 'periodeList'));
     }
@@ -48,9 +48,7 @@ class AbsensiController extends Controller
         $absensi = $this->absensiService->findOrFail($id);
         $absensi->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'validatedBy']);
 
-        if ($absensi->penempatanPKL->dudi_id !== $dudi->id) {
-            abort(403, 'Anda tidak memiliki akses ke absensi ini.');
-        }
+        $this->authorize('view', $absensi);
 
         return view('dudi.absensi.show', compact('absensi'));
     }

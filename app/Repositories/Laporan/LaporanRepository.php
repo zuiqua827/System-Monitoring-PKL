@@ -713,8 +713,22 @@ class LaporanRepository implements LaporanRepositoryInterface
 
     public function getGuruPenilaianReportData(int $guruId, array $filters): array
     {
+        return $this->buildPlacementPenilaianReportData('guru_id', $guruId, $filters);
+    }
+
+    public function getDudiPenilaianReportData(int $dudiId, array $filters): array
+    {
+        return $this->buildPlacementPenilaianReportData('dudi_id', $dudiId, $filters);
+    }
+
+    /**
+     * @param array<string, mixed> $filters
+     * @return array{data: LengthAwarePaginator<int, \App\Models\PenempatanPKL>, stats: array<string, int|float>}
+     */
+    private function buildPlacementPenilaianReportData(string $scopeColumn, int $scopeId, array $filters): array
+    {
         $baseQuery = PenempatanPKL::query()
-            ->where('penempatan_pkl.guru_id', $guruId)
+            ->where("penempatan_pkl.{$scopeColumn}", $scopeId)
             ->where('penempatan_pkl.status', '!=', 'dibatalkan');
 
         if (!empty($filters['periode_id'])) {
@@ -739,6 +753,8 @@ class LaporanRepository implements LaporanRepositoryInterface
                             ->orWhere('nis', 'like', "%{$keyword}%");
                     })->orWhereHas('dudi', function ($dq) use ($keyword): void {
                         $dq->where('nama_perusahaan', 'like', "%{$keyword}%");
+                    })->orWhereHas('guru', function ($gq) use ($keyword): void {
+                        $gq->where('nama', 'like', "%{$keyword}%");
                     });
                 });
             }

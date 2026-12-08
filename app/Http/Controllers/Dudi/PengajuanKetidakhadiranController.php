@@ -32,6 +32,7 @@ class PengajuanKetidakhadiranController extends Controller
 
         $pengajuans = $this->pengajuanService->getDudiPengajuanPaginated($dudi->id, [
             'status' => $request->query('status'),
+            'search' => $request->query('search'),
             'sort_by' => $request->query('sort', 'tanggal'),
             'sort_direction' => $request->query('direction', 'desc'),
             'per_page' => (int) $request->query('per_page', '15'),
@@ -52,12 +53,12 @@ class PengajuanKetidakhadiranController extends Controller
             abort(403, 'Data DUDI tidak ditemukan.');
         }
 
-        // Authorization: Hanya DUDI yang relevan
-        if ($pengajuan->penempatanPKL->dudi_id !== $dudi->id) {
+        // Authorization: Hanya DUDI yang relevan & penempatan tidak dibatalkan
+        if ($pengajuan->penempatanPKL === null || $pengajuan->penempatanPKL->dudi_id !== $dudi->id || $pengajuan->penempatanPKL->status === 'dibatalkan') {
             abort(403, 'Anda tidak berhak melihat pengajuan ini.');
         }
 
-        $pengajuan->load(['penempatanPKL.siswa', 'penempatanPKL.guru']);
+        $pengajuan->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'validator']);
 
         return view('dudi.ketidakhadiran.show', compact('pengajuan'));
     }
@@ -71,7 +72,7 @@ class PengajuanKetidakhadiranController extends Controller
         $dudi = $user?->getEffectiveDudi();
 
         // Authorization
-        if ($dudi === null || $pengajuan->penempatanPKL->dudi_id !== $dudi->id) {
+        if ($dudi === null || $pengajuan->penempatanPKL === null || $pengajuan->penempatanPKL->dudi_id !== $dudi->id || $pengajuan->penempatanPKL->status === 'dibatalkan') {
             abort(403, 'Anda tidak berhak memproses pengajuan ini.');
         }
 

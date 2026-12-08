@@ -405,10 +405,6 @@ class LaporanService implements LaporanServiceInterface
 
     public function getDudiPenilaianReport(int $dudiId, array $filters): array
     {
-        $filters['dudi_id'] = $dudiId;
-        return [
-            'data' => $this->laporanRepository->getPenilaianReport($filters),
-            'stats' => $this->laporanRepository->getPenilaianSummaryStats($filters)
-        ];
+        return $this->laporanRepository->getDudiPenilaianReportData($dudiId, $filters);
     }
 }

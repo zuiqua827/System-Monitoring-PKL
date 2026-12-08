@@ -303,14 +303,15 @@ class PenilaianRepository extends EloquentRepository implements PenilaianReposit
         $query = $this->newQuery()
             ->with([
                 'penempatanPKL',
-                'penempatanPKL.siswa',
+                'penempatanPKL.siswa.kelas.jurusan',
                 'penempatanPKL.guru',
                 'penempatanPKL.dudi',
                 'penempatanPKL.periodePKL',
                 'dinilaiOleh',
             ])
             ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
-                $q->where('dudi_id', $dudiId);
+                $q->where('dudi_id', $dudiId)
+                  ->where('status', '!=', 'dibatalkan');
             });
 
         if ($keyword !== null && $keyword !== '') {

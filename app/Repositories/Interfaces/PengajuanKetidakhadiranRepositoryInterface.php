@@ -30,6 +30,7 @@ interface PengajuanKetidakhadiranRepositoryInterface extends BaseRepositoryInter
     public function getByDudiPaginated(
         int $dudiId,
         ?string $status = null,
+        ?string $search = null,
         string $sortBy = 'tanggal',
         string $sortDirection = 'desc',
         int $perPage = 15

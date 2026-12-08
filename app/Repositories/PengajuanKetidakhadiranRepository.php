@@ -57,15 +57,25 @@ class PengajuanKetidakhadiranRepository extends EloquentRepository implements Pe
     public function getByDudiPaginated(
         int $dudiId,
         ?string $status = null,
+        ?string $search = null,
         string $sortBy = 'tanggal',
         string $sortDirection = 'desc',
         int $perPage = 15
     ): LengthAwarePaginator {
         $query = $this->model->newQuery()
-            ->with(['penempatanPKL.siswa', 'validator'])
+            ->with(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'validator'])
             ->whereHas('penempatanPKL', function (Builder $query) use ($dudiId) {
-                $query->where('dudi_id', $dudiId);
+                $query->where('dudi_id', $dudiId)
+                    ->where('status', '!=', 'dibatalkan');
             });
+
+        if ($search !== null && trim($search) !== '') {
+            $keyword = trim($search);
+            $query->whereHas('penempatanPKL.siswa', function (Builder $sq) use ($keyword) {
+                $sq->where('nama', 'like', "%{$keyword}%")
+                    ->orWhere('nis', 'like', "%{$keyword}%");
+            });
+        }
 
         $allowedStatuses = ['menunggu', 'disetujui', 'ditolak'];
         if ($status !== null && in_array($status, $allowedStatuses, true)) {

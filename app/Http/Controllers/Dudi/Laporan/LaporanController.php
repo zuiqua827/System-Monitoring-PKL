@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Dudi\Laporan;
 use App\Exports\AbsensiReportExcelExporter;
 use App\Exports\AktivitasReportExcelExporter;
 use App\Http\Controllers\Controller;
+use App\Models\Dudi;
 use App\Models\Jurusan;
 use App\Models\Kelas;
 use App\Models\PeriodePKL;
@@ -22,136 +23,110 @@ class LaporanController extends Controller
         private readonly LaporanServiceInterface $laporanService,
     ) {}
 
-    public function index(Request $request): View
+    private function resolveDudi(): Dudi
     {
-        /** @var \App\Models\User $user */
+        /** @var \App\Models\User|null $user */
         $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
+        $dudi = $user?->getEffectiveDudi();
+
+        if ($dudi === null) {
             abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
         }
-        
+
+        return $dudi;
+    }
+
+    public function index(Request $request): View
+    {
+        $this->resolveDudi();
+
         return view('dudi.laporan.index');
     }
 
     public function siswa(Request $request): View
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'per_page']);
-        
-        $penempatanPkls = $this->laporanService->getDudiSummary($user->dudi->id, $filters);
-        
+        $penempatanPkls = $this->laporanService->getDudiSummary($dudi->id, $filters);
+
         $periodes = PeriodePKL::query()->orderBy('nama')->get();
         $jurusans = Jurusan::query()->orderBy('nama')->get();
         $kelass = Kelas::query()->orderBy('nama')->get();
-        
-        $dudi = $user->dudi;
-        
+
         return view('dudi.laporan.siswa', compact('penempatanPkls', 'periodes', 'jurusans', 'kelass', 'dudi'));
     }
 
     public function absensi(Request $request): View
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
-        
-        $report = $this->laporanService->getDudiAbsensiReport($user->dudi->id, $filters);
+        $report = $this->laporanService->getDudiAbsensiReport($dudi->id, $filters);
         $absensis = $report['data'];
         $stats = $report['stats'];
-        
+
         $periodes = PeriodePKL::query()->orderBy('nama')->get();
         $jurusans = Jurusan::query()->orderBy('nama')->get();
         $kelass = Kelas::query()->orderBy('nama')->get();
-        
-        $dudi = $user->dudi;
-        
+
         return view('dudi.laporan.absensi', compact('absensis', 'stats', 'periodes', 'jurusans', 'kelass', 'dudi'));
     }
 
     public function aktivitas(Request $request): View
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
-        
-        $report = $this->laporanService->getDudiAktivitasReport($user->dudi->id, $filters);
+        $report = $this->laporanService->getDudiAktivitasReport($dudi->id, $filters);
         $aktivitas = $report['data'];
         $stats = $report['stats'];
-        
+
         $periodes = PeriodePKL::query()->orderBy('nama')->get();
         $jurusans = Jurusan::query()->orderBy('nama')->get();
         $kelass = Kelas::query()->orderBy('nama')->get();
-        
-        $dudi = $user->dudi;
-        
+
         return view('dudi.laporan.aktivitas', compact('aktivitas', 'stats', 'periodes', 'jurusans', 'kelass', 'dudi'));
     }
 
     public function penilaian(Request $request): View
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
-        $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
-        
-        $report = $this->laporanService->getDudiPenilaianReport($user->dudi->id, $filters);
+        $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status', 'search', 'tanggal_mulai', 'tanggal_akhir', 'per_page']);
+        $report = $this->laporanService->getDudiPenilaianReport($dudi->id, $filters);
         $penilaian = $report['data'];
         $stats = $report['stats'];
-        
+
         $periodes = PeriodePKL::query()->orderBy('nama')->get();
         $jurusans = Jurusan::query()->orderBy('nama')->get();
         $kelass = Kelas::query()->orderBy('nama')->get();
-        
-        $dudi = $user->dudi;
-        
+
         return view('dudi.laporan.penilaian', compact('penilaian', 'stats', 'periodes', 'jurusans', 'kelass', 'dudi'));
     }
 
     public function exportSiswaExcel(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'status']);
-        $query = $this->laporanService->getDudiSiswaExportQuery($user->dudi->id, $filters);
-        
+        $query = $this->laporanService->getDudiSiswaExportQuery($dudi->id, $filters);
+
         if ($query->count() === 0) {
             return back()->with('error', 'Tidak ada data untuk diekspor berdasarkan filter yang dipilih.');
         }
 
         $fileName = 'laporan-siswa-dudi-' . now()->format('Y-m-d-His') . '.xlsx';
-        
+
         return response()->streamDownload(function () use ($query) {
             $writer = \Spatie\SimpleExcel\SimpleExcelWriter::create('php://output', 'xlsx');
-            
+
             $no = 1;
             $query->chunk(100, function ($records) use ($writer, &$no) {
                 foreach ($records as $item) {
+                    $mulai = $item->tanggal_mulai ?? $item->periodePKL?->tanggal_mulai;
+                    $selesai = $item->tanggal_selesai ?? $item->periodePKL?->tanggal_selesai;
+
                     $writer->addRow([
                         'No' => $no++,
                         'NIS' => $item->siswa->nis ?? '-',
@@ -159,37 +134,32 @@ class LaporanController extends Controller
                         'Nama Siswa' => $item->siswa->nama ?? '-',
                         'Jenis Kelamin' => $item->siswa->jenis_kelamin ?? '-',
                         'Kelas' => $item->siswa->kelas->nama ?? '-',
-                        'Jurusan' => $item->siswa->kelas->jurusan->singkatan ?? '-',
+                        'Jurusan' => $item->siswa?->kelas?->jurusan?->kode ?: ($item->siswa?->kelas?->jurusan?->nama ?? '-'),
                         'No Telepon' => $item->siswa->no_telepon ?? '-',
                         'Alamat' => $item->siswa->alamat ?? '-',
                         'Tempat PKL / DUDI' => $item->dudi->nama_perusahaan ?? '-',
                         'Alamat DUDI' => $item->dudi->alamat ?? '-',
                         'Guru Pembimbing' => $item->guru->nama ?? '-',
                         'Periode PKL' => $item->periodePKL->nama ?? '-',
-                        'Tanggal Mulai' => $item->tanggal_mulai ? \Carbon\Carbon::parse($item->tanggal_mulai)->format('d/m/Y') : '-',
-                        'Tanggal Selesai' => $item->tanggal_selesai ? \Carbon\Carbon::parse($item->tanggal_selesai)->format('d/m/Y') : '-',
+                        'Tanggal Mulai' => $mulai ? \Carbon\Carbon::parse($mulai)->format('d/m/Y') : '-',
+                        'Tanggal Selesai' => $selesai ? \Carbon\Carbon::parse($selesai)->format('d/m/Y') : '-',
                         'Status PKL' => ucfirst($item->status),
                     ]);
                 }
             });
-            
+
             $writer->close();
         }, $fileName);
     }
 
     public function exportSiswaPdf(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only([
             'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id', 'status', 'search',
         ]);
-        $report = $this->laporanService->getDudiSiswaPdfReport($user->dudi->id, $filters);
+        $report = $this->laporanService->getDudiSiswaPdfReport($dudi->id, $filters);
 
         if ($report['is_over_limit']) {
             return back()->with(
@@ -215,18 +185,13 @@ class LaporanController extends Controller
 
     public function exportAbsensiExcel(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only([
             'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
-        $export = $this->laporanService->getDudiAbsensiExport($user->dudi->id, $filters);
+        $export = $this->laporanService->getDudiAbsensiExport($dudi->id, $filters);
 
         if (!$export['query']->exists()) {
             return back()->with('error', 'Tidak ada data absensi untuk diekspor berdasarkan filter yang dipilih.');
@@ -243,18 +208,13 @@ class LaporanController extends Controller
 
     public function exportAbsensiPdf(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only([
             'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
-        $report = $this->laporanService->getDudiAbsensiPdfReport($user->dudi->id, $filters);
+        $report = $this->laporanService->getDudiAbsensiPdfReport($dudi->id, $filters);
 
         if ($report['is_over_limit']) {
             return back()->with(
@@ -281,18 +241,13 @@ class LaporanController extends Controller
 
     public function exportAktivitasExcel(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only([
             'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
-        $export = $this->laporanService->getDudiAktivitasExport($user->dudi->id, $filters);
+        $export = $this->laporanService->getDudiAktivitasExport($dudi->id, $filters);
 
         if (!$export['query']->exists()) {
             return back()->with('error', 'Tidak ada data aktivitas untuk diekspor berdasarkan filter yang dipilih.');
@@ -309,18 +264,13 @@ class LaporanController extends Controller
 
     public function exportAktivitasPdf(Request $request)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-
-        if ($user === null || $user->dudi === null) {
-            abort(403, 'Akses ditolak. Profil DUDI tidak ditemukan.');
-        }
+        $dudi = $this->resolveDudi();
 
         $filters = $request->only([
             'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'siswa_id',
             'tanggal_mulai', 'tanggal_akhir', 'status',
         ]);
-        $report = $this->laporanService->getDudiAktivitasPdfReport($user->dudi->id, $filters);
+        $report = $this->laporanService->getDudiAktivitasPdfReport($dudi->id, $filters);
 
         if ($report['is_over_limit']) {
             return back()->with(

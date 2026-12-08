@@ -17,7 +17,7 @@
                 <h3 class="text-base font-bold text-slate-900">Nilai Aspek PKL</h3>
                 <p class="mt-1 text-sm text-slate-500">Berikan nilai 0-100 untuk setiap aspek penilaian</p>
             </div>
-            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-2">
                 {{-- Penempatan PKL Info --}}
                 @if(isset($penilaian) && $penilaian)
                     <div class="bg-white p-5 sm:col-span-2">
@@ -41,9 +41,9 @@
                         <select id="penempatan_pkl_id" name="penempatan_pkl_id" required
                                 class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                             <option value="">-- Pilih Siswa --</option>
-                            @foreach(\App\Models\PenempatanPKL::with(['siswa', 'guru'])->whereDoesntHave('penilaian')->where('dudi_id', auth()->user()->dudi?->id ?? 0)->get() as $p)
-                                <option value="{{ $p->id }}" {{ old('penempatan_pkl_id') == $p->id ? 'selected' : '' }}>
-                                    {{ $p->siswa?->nama ?? '-' }} (Nisn: {{ $p->siswa?->nisn ?? '-' }})
+                            @foreach(($penempatanOptions ?? collect()) as $p)
+                                <option value="{{ $p->id }}" {{ (string) old('penempatan_pkl_id') === (string) $p->id ? 'selected' : '' }}>
+                                    {{ $p->siswa?->nama ?? '-' }} (NIS: {{ $p->siswa?->nis ?: '-' }})
                                 </option>
                             @endforeach
                         </select>
@@ -85,7 +85,7 @@
                 {{-- Nilai Akhir & Predikat Preview --}}
                 <div class="bg-white p-5">
                     <label class="block text-sm font-semibold text-slate-700">Nilai Akhir</label>
-                    <p id="nilai_akhir_preview" class="mt-1.5 text-2xl font-bold text-blue-600">{{ $penilaian->nilai_akhir ?? '-' }}</p>
+                    <p id="nilai_akhir_preview" class="mt-1.5 text-2xl font-bold text-blue-600">{{ isset($penilaian) && $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}</p>
                 </div>
                 <div class="bg-white p-5">
                     <label class="block text-sm font-semibold text-slate-700">Predikat</label>
@@ -194,7 +194,7 @@ document.addEventListener('DOMContentLoaded', function() {
             else if (avgNum >= 70) previewPredikat.textContent = 'C (Cukup)';
             else previewPredikat.textContent = 'D (Kurang)';
         } else {
-            previewNilai.textContent = '{{ $penilaian->nilai_akhir ?? '-' }}';
+            previewNilai.textContent = '{{ isset($penilaian) && $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}';
             previewPredikat.textContent = '{{ $penilaian->predikat ?? '-' }}';
         }
     }

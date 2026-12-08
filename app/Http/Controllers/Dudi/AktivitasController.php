@@ -32,7 +32,7 @@ class AktivitasController extends Controller
 
         $aktivitasList = $this->aktivitasService->getDudiAktivitasPaginated($dudi->id, $filters);
 
-        $periodeList = \App\Models\PeriodePKL::where('status', 'aktif')->get();
+        $periodeList = \App\Models\PeriodePKL::orderByDesc('id')->get();
 
         return view('dudi.aktivitas.index', compact('aktivitasList', 'periodeList'));
     }
@@ -45,11 +45,9 @@ class AktivitasController extends Controller
         }
 
         $aktivitas = $this->aktivitasService->findOrFail($id);
-        $aktivitas->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru']);
+        $aktivitas->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'approvedBy', 'validatedBy']);
 
-        if ($aktivitas->penempatanPKL->dudi_id !== $dudi->id) {
-            abort(403, 'Anda tidak memiliki akses ke aktivitas ini.');
-        }
+        $this->authorize('view', $aktivitas);
 
         return view('dudi.aktivitas.show', compact('aktivitas'));
     }
@@ -62,10 +60,6 @@ class AktivitasController extends Controller
         }
 
         $aktivitas = $this->aktivitasService->findOrFail($id);
-
-        if ($aktivitas->penempatanPKL->dudi_id !== $dudi->id) {
-            abort(403, 'Anda tidak memiliki akses ke aktivitas ini.');
-        }
 
         $this->authorize('validate', $aktivitas);
 
@@ -96,20 +90,20 @@ class AktivitasController extends Controller
             'status.required' => 'Tindakan validasi wajib dipilih.',
         ]);
 
-        try {
-            $items = Aktivitas::with('penempatanPKL')
-                ->whereIn('id', $validated['ids'])
-                ->get();
+        $items = Aktivitas::with('penempatanPKL')
+            ->whereIn('id', $validated['ids'])
+            ->get();
 
-            foreach ($items as $item) {
-                if ($item->penempatanPKL->dudi_id !== $dudi->id) {
-                    abort(403, 'Anda tidak memiliki akses ke salah satu aktivitas.');
-                }
-                if ($item->status === 'menunggu_validasi') {
-                    $this->authorize('validate', $item);
-                }
+        foreach ($items as $item) {
+            if ($item->penempatanPKL === null || $item->penempatanPKL->dudi_id !== $dudi->id || $item->penempatanPKL->status === 'dibatalkan') {
+                abort(403, 'Anda tidak memiliki akses ke salah satu aktivitas.');
             }
+            if ($item->status === 'menunggu_validasi') {
+                $this->authorize('validate', $item);
+            }
+        }
 
+        try {
             $count = $this->aktivitasService->bulkValidateByDudi(
                 $dudi->id,
                 $items->pluck('id')->all(),
@@ -120,7 +114,7 @@ class AktivitasController extends Controller
 
             return redirect()->route('dudi.aktivitas.index')
                 ->with('success', "{$count} aktivitas berhasil divalidasi.");
-        } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+        } catch (\Illuminate\Auth\Access\AuthorizationException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memvalidasi aktivitas terpilih: ' . $e->getMessage());

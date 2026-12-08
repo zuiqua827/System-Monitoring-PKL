@@ -60,10 +60,15 @@ class AktivitasPolicy
             return $siswa !== null && $aktivitas->penempatanPKL?->siswa_id === $siswa->id;
         }
 
-        // DUDI can only view aktivitas of students in their company
+        // DUDI can only view aktivitas of non-canceled students in their company
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
-            return $dudi !== null && $aktivitas->penempatanPKL?->dudi_id === $dudi->id;
+            $penempatan = $aktivitas->penempatanPKL;
+
+            return $dudi !== null
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penempatan->dudi_id === $dudi->id;
         }
 
         return $user->hasPermissionTo('aktivitas.view');
@@ -155,11 +160,15 @@ class AktivitasPolicy
                 && $aktivitas->status === 'menunggu_validasi';
         }
 
-        // DUDI can validate aktivitas of students placed in their company
+        // DUDI can validate aktivitas of non-canceled students placed in their company
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
+            $penempatan = $aktivitas->penempatanPKL;
+
             return $dudi !== null
-                && $aktivitas->penempatanPKL?->dudi_id === $dudi->id
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penempatan->dudi_id === $dudi->id
                 && $aktivitas->status === 'menunggu_validasi';
         }
 

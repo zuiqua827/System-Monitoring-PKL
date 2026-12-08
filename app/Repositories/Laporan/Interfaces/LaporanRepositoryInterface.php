@@ -115,4 +115,12 @@ interface LaporanRepositoryInterface
      * @return array{data: LengthAwarePaginator<int, \App\Models\PenempatanPKL>, stats: array<string, int|float>}
      */
     public function getGuruPenilaianReportData(int $guruId, array $filters): array;
+
+    /**
+     * Get placement-centric grading monitoring data (including ungraded students) and stats for DUDI.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{data: LengthAwarePaginator<int, \App\Models\PenempatanPKL>, stats: array<string, int|float>}
+     */
+    public function getDudiPenilaianReportData(int $dudiId, array $filters): array;
 }

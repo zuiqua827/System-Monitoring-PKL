@@ -67,10 +67,15 @@ class AbsensiPolicy
             return $siswa !== null && $absensi->penempatanPKL?->siswa_id === $siswa->id;
         }
 
-        // DUDI can only view absensi of students in their company (primary or mentor)
+        // DUDI can only view absensi of non-canceled students in their company (primary or mentor)
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
-            return $dudi !== null && $absensi->penempatanPKL?->dudi_id === $dudi->id;
+            $penempatan = $absensi->penempatanPKL;
+
+            return $dudi !== null
+                && $penempatan !== null
+                && $penempatan->status !== 'dibatalkan'
+                && $penempatan->dudi_id === $dudi->id;
         }
 
         return $user->hasPermissionTo('absensi.view');
@@ -141,8 +146,9 @@ class AbsensiPolicy
 
         if ($user->hasRole('DUDI')) {
             $dudi = $user->getEffectiveDudi();
-            if ($dudi !== null) {
-                return $absensi->penempatanPKL?->dudi_id === $dudi->id;
+            $penempatan = $absensi->penempatanPKL;
+            if ($dudi !== null && $penempatan !== null && $penempatan->status !== 'dibatalkan') {
+                return $penempatan->dudi_id === $dudi->id;
             }
         }
 

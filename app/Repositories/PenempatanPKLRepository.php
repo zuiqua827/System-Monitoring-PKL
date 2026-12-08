@@ -84,6 +84,7 @@ class PenempatanPKLRepository extends EloquentRepository implements PenempatanPK
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -96,11 +97,13 @@ class PenempatanPKLRepository extends EloquentRepository implements PenempatanPK
         ?string $status = null,
     ): LengthAwarePaginator {
         $query = $this->newQuery()
-            ->with(['siswa.kelas.jurusan', 'guru', 'periodePKL'])
+            ->with(['siswa.kelas.jurusan', 'guru', 'periodePKL', 'shift'])
             ->where('dudi_id', $dudiId);
 
         if ($status !== null && $status !== '') {
             $query->where('status', $status);
+        } else {
+            $query->where('status', '!=', 'dibatalkan');
         }
 
         if ($keyword !== null && $keyword !== '') {
@@ -118,6 +121,7 @@ class PenempatanPKLRepository extends EloquentRepository implements PenempatanPK
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 

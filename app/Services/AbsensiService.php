@@ -1644,9 +1644,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         ];
 
         if (!$penempatan instanceof PenempatanPKL) {
-            $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'siswa.kelas.jurusan', 'guru'])->find($penempatan);
+            $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'shift', 'siswa.kelas.jurusan', 'guru'])->find($penempatan);
         } else {
-            $penempatan->loadMissing(['dudi', 'periodePKL']);
+            $penempatan->loadMissing(['dudi', 'periodePKL', 'shift']);
         }
 
         if (!$penempatan || $penempatan->status === 'dibatalkan') {
@@ -1661,7 +1661,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $formalSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
 
         $absensiQuery = Absensi::where('penempatan_pkl_id', $penempatan->id)
-            ->orderBy('tanggal', 'asc');
+            ->with(['shift'])
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('id', 'asc');
 
         if ($startDate !== null) {
             $absensiQuery->whereDate('tanggal', '>=', $this->normalizeDateToYmd($startDate, $timezone));
@@ -1670,9 +1672,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             $absensiQuery->whereDate('tanggal', '<=', $this->normalizeDateToYmd($endDate, $timezone));
         }
 
-        $absensis = $absensiQuery->get()->keyBy(function ($item) {
-            return $item->tanggal ? $item->tanggal->format('Y-m-d') : '';
-        });
+        $absensis = $this->indexAttendanceByDate($absensiQuery->get(), $timezone);
 
         $pengajuanQuery = \App\Models\PengajuanKetidakhadiran::where('penempatan_pkl_id', $penempatan->id)
             ->where('status', 'disetujui');
@@ -1751,6 +1751,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         // 1. First, process all actual recorded attendance in the database within window
         foreach ($absensis as $dateStr => $ab) {
+            if ($dateStr === '') {
+                continue;
+            }
             $abDate = Carbon::parse($dateStr, $timezone);
             if ($abDate->lt($windowStart) || $abDate->gt($windowEnd)) {
                 continue;
@@ -1758,10 +1761,14 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
             $ab->setRelation('penempatanPKL', $penempatan);
 
+            $resolved = $this->resolvePhysicalAttendanceStatus($ab, $penempatan, $timezone);
+            $normalizedStatus = $resolved['status'];
+            $isSangatTerlambat = $resolved['is_sangat_terlambat'];
+
             $isRejected = $ab->status_validasi === StatusValidasi::DITOLAK->value;
             $isValidated = !$isRejected && (!$onlyValidated || ($ab->status_validasi === StatusValidasi::DISETUJUI->value));
 
-            if ($ab->status === AbsensiStatus::HADIR->value) {
+            if ($normalizedStatus === AbsensiStatus::HADIR->value) {
                 if ($isValidated) {
                     $hadirList[] = $ab;
                     $byDate[$dateStr] = [
@@ -1782,9 +1789,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'is_virtual' => false,
                     ];
                 }
-            } elseif ($ab->status === AbsensiStatus::TERLAMBAT->value) {
+            } elseif ($normalizedStatus === AbsensiStatus::TERLAMBAT->value) {
                 if ($isValidated) {
-                    if ($ab->keterangan === self::SANGAT_TERLAMBAT) {
+                    if ($isSangatTerlambat) {
                         $sangatTerlambatList[] = $ab;
                     } else {
                         $terlambatList[] = $ab;
@@ -1796,6 +1803,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'absensi' => $ab,
                         'pengajuan' => null,
                         'is_virtual' => false,
+                        'is_sangat_terlambat' => $isSangatTerlambat,
                     ];
                 } else {
                     $byDate[$dateStr] = [
@@ -1807,7 +1815,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'is_virtual' => false,
                     ];
                 }
-            } elseif ($ab->status === AbsensiStatus::IZIN->value) {
+            } elseif ($normalizedStatus === AbsensiStatus::IZIN->value) {
                 $izinList[] = $ab;
                 $byDate[$dateStr] = [
                     'date' => $dateStr,
@@ -1817,7 +1825,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     'pengajuan' => null,
                     'is_virtual' => false,
                 ];
-            } elseif ($ab->status === AbsensiStatus::SAKIT->value) {
+            } elseif ($normalizedStatus === AbsensiStatus::SAKIT->value) {
                 $sakitList[] = $ab;
                 $byDate[$dateStr] = [
                     'date' => $dateStr,
@@ -1827,7 +1835,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     'pengajuan' => null,
                     'is_virtual' => false,
                 ];
-            } elseif ($ab->status === AbsensiStatus::ALPHA->value || strtolower((string) $ab->status) === 'alfa') {
+            } elseif ($normalizedStatus === AbsensiStatus::ALPHA->value) {
                 // Approved ketidakhadiran (Izin/Sakit) ALWAYS takes precedence over stale alpha/alfa rows
                 // (e.g. when MarkAlfaAbsensi created an alpha row before DUDI approved a late leave request).
                 if ($pengajuan->has($dateStr)) {
@@ -2092,6 +2100,102 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $endDate = Carbon::createFromDate($year, $month, 1, $timezone)->endOfMonth()->format('Y-m-d');
 
         return $this->calculateAttendance($penempatan, $startDate, $endDate);
+    }
+
+    /**
+     * Index physical attendance records by normalized Y-m-d date, preferring actual
+     * check-in / non-alpha rows if multiple rows exist on the same date.
+     *
+     * @param \Illuminate\Support\Collection<int, Absensi> $rows
+     * @return \Illuminate\Support\Collection<string, Absensi>
+     */
+    private function indexAttendanceByDate(\Illuminate\Support\Collection $rows, string $timezone): \Illuminate\Support\Collection
+    {
+        $byDate = [];
+
+        foreach ($rows as $row) {
+            if (!$row->tanggal) {
+                continue;
+            }
+            $dateStr = $this->normalizeDateToYmd($row->tanggal, $timezone);
+            if (!isset($byDate[$dateStr])) {
+                $byDate[$dateStr] = $row;
+                continue;
+            }
+
+            if ($this->attendanceRowPriority($row) >= $this->attendanceRowPriority($byDate[$dateStr])) {
+                $byDate[$dateStr] = $row;
+            }
+        }
+
+        return collect($byDate);
+    }
+
+    private function attendanceRowPriority(Absensi $row): int
+    {
+        $status = strtolower(trim((string) $row->status));
+
+        if ($row->jam_masuk !== null) {
+            return 3;
+        }
+        if ($status !== '' && !in_array($status, ['alpha', 'alfa'], true)) {
+            return 2;
+        }
+
+        return 1;
+    }
+
+    /**
+     * Normalize stored physical status so casing variants or rows with actual check-in times
+     * are never miscategorized as Alfa.
+     *
+     * @return array{status: string, is_sangat_terlambat: bool}
+     */
+    private function resolvePhysicalAttendanceStatus(Absensi $ab, PenempatanPKL $penempatan, string $timezone): array
+    {
+        $raw = strtolower(trim((string) $ab->status));
+
+        $mapped = match ($raw) {
+            'hadir', 'tepat_waktu', 'tepat waktu' => AbsensiStatus::HADIR->value,
+            'terlambat', 'sangat_terlambat', 'sangat terlambat' => AbsensiStatus::TERLAMBAT->value,
+            'izin' => AbsensiStatus::IZIN->value,
+            'sakit' => AbsensiStatus::SAKIT->value,
+            'alpha', 'alfa' => AbsensiStatus::ALPHA->value,
+            default => '',
+        };
+
+        // Never let empty/unrecognized status rows with an actual jam_masuk check-in fall through to Virtual Alfa
+        if ($ab->jam_masuk !== null && $mapped === '') {
+            $waktuMasuk = $ab->jam_masuk instanceof \DateTimeInterface
+                ? Carbon::instance($ab->jam_masuk)->timezone($timezone)
+                : Carbon::parse($this->normalizeDateToYmd($ab->tanggal, $timezone) . ' ' . (string) $ab->jam_masuk, $timezone);
+
+            $schedule = $this->resolveScheduleTimes($penempatan->dudi, $ab->shift ?? $penempatan->shift);
+            [$derivedStatus, $derivedKet] = $this->determineCheckInStatus(
+                $waktuMasuk,
+                $schedule['jam_masuk'],
+                $schedule['batas_terlambat'],
+                $schedule['batas_sangat_terlambat'],
+            );
+
+            return [
+                'status' => $derivedStatus,
+                'is_sangat_terlambat' => $derivedKet === self::SANGAT_TERLAMBAT,
+            ];
+        }
+
+        if ($mapped === '') {
+            $mapped = AbsensiStatus::ALPHA->value;
+        }
+
+        $isSangatTerlambat = $mapped === AbsensiStatus::TERLAMBAT->value
+            && (in_array($raw, ['sangat_terlambat', 'sangat terlambat'], true)
+                || stripos((string) ($ab->keterangan ?? ''), 'Sangat Terlambat') !== false);
+
+        return [
+            'status' => $mapped,
+            'is_sangat_terlambat' => $isSangatTerlambat,
+        ];
     }
 
     /**

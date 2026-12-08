@@ -86,11 +86,13 @@ class RekapBulananService implements RekapBulananServiceInterface
         $alfa = (int) ($absensiRecap['summary']['alfa'] ?? 0);
         $totalHariAbsensi = (int) ($absensiRecap['summary']['total_hari'] ?? 0);
 
-        // 2. Fetch activity records for the month
+        // 2. Fetch activity records for the month (strictly scoped to the viewer's placements when actor ID is provided)
         $aktivitasList = $this->rekapBulananRepository->getAktivitasBySiswaAndDateRange(
             $siswa->id,
             $startDate,
-            $endDate
+            $endDate,
+            guruId: $guruId,
+            dudiId: $dudiId,
         );
 
         // 3. Compute Activity Summary & Group by Date
@@ -156,10 +158,20 @@ class RekapBulananService implements RekapBulananServiceInterface
                 }
 
                 if ($statusRaw === 'terlambat') {
-                    $isSangatTerlambat = stripos((string) ($abs?->keterangan ?? ''), 'Sangat Terlambat') !== false;
+                    $isSangatTerlambat = (bool) ($absInfo['is_sangat_terlambat'] ?? false)
+                        || stripos((string) ($abs?->keterangan ?? ''), 'Sangat Terlambat') !== false;
                     $statusKeterlambatan = $isSangatTerlambat ? 'Sangat Terlambat' : 'Terlambat';
                 } elseif ($statusRaw === 'hadir') {
                     $statusKeterlambatan = 'Tepat Waktu';
+                } elseif (in_array($statusRaw, ['menunggu_validasi', 'ditolak'], true) && $abs && $abs->jam_masuk) {
+                    $underlyingStatus = strtolower(trim((string) $abs->status));
+                    if ($underlyingStatus === 'terlambat' || str_contains($underlyingStatus, 'sangat_terlambat') || str_contains($underlyingStatus, 'sangat terlambat')) {
+                        $isSangatTerlambat = (bool) ($absInfo['is_sangat_terlambat'] ?? false)
+                            || stripos((string) ($abs->keterangan ?? ''), 'Sangat Terlambat') !== false;
+                        $statusKeterlambatan = $isSangatTerlambat ? 'Sangat Terlambat' : 'Terlambat';
+                    } elseif (in_array($underlyingStatus, ['hadir', 'tepat_waktu', 'tepat waktu'], true)) {
+                        $statusKeterlambatan = 'Tepat Waktu';
+                    }
                 }
             }
 
@@ -278,6 +290,8 @@ class RekapBulananService implements RekapBulananServiceInterface
         $candidates = PenempatanPKL::query()
             ->where('siswa_id', $siswa->id)
             ->where('status', '!=', 'dibatalkan')
+            ->when($guruId !== null, fn ($q) => $q->where('guru_id', $guruId))
+            ->when($dudiId !== null, fn ($q) => $q->where('dudi_id', $dudiId))
             ->with($relations)
             ->orderByDesc('id')
             ->get();

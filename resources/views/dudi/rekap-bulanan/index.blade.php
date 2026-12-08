@@ -109,7 +109,7 @@
                         ?? $selectedSiswa->penempatan->firstWhere('status', 'aktif')
                         ?? $selectedSiswa->penempatan->where('status', '!=', 'dibatalkan')->first();
                     $namaKelas = $selectedSiswa->kelas?->nama;
-                    $namaJurusan = $selectedSiswa->kelas?->jurusan?->nama;
+                    $namaJurusan = $selectedSiswa->kelas?->jurusan?->nama ?: $selectedSiswa->kelas?->jurusan?->kode;
                     $kelasDisplay = $namaKelas
                         ? ($namaJurusan ? "{$namaKelas} ({$namaJurusan})" : $namaKelas)
                         : '-';

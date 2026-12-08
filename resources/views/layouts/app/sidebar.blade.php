@@ -77,11 +77,13 @@ $adminSections = [
             'label' => 'MENU UTAMA',
             'items' => [
                 ['label' => 'Dashboard', 'route' => 'dudi.dashboard', 'active' => ['dudi.dashboard'], 'icon' => 'dashboard'],
-                ['label' => 'Siswa PKL', 'route' => 'dudi.siswa.index', 'active' => ['dudi.siswa.*'], 'icon' => 'students'],
+                ['label' => 'Data Siswa PKL', 'route' => 'dudi.siswa.index', 'active' => ['dudi.siswa.index', 'dudi.siswa.show', 'dudi.siswa.shift.*'], 'icon' => 'students'],
+                ['label' => 'Rekap Bulanan', 'route' => 'dudi.rekap-bulanan.index', 'active' => ['dudi.rekap-bulanan.*', 'dudi.siswa.rekap-bulanan'], 'icon' => 'calendar'],
                 ['label' => 'Absensi', 'route' => 'dudi.absensi.index', 'active' => ['dudi.absensi.*'], 'icon' => 'attendance'],
                 ['label' => 'Ketidakhadiran', 'route' => 'dudi.ketidakhadiran.index', 'active' => ['dudi.ketidakhadiran.*'], 'icon' => 'calendar'],
                 ['label' => 'Aktivitas', 'route' => 'dudi.aktivitas.index', 'active' => ['dudi.aktivitas.*'], 'icon' => 'activity'],
-['label' => 'Penilaian', 'route' => 'dudi.penilaian.index', 'active' => ['dudi.penilaian.*'], 'icon' => 'grade'],
+                ['label' => 'Penilaian', 'route' => 'dudi.penilaian.index', 'active' => ['dudi.penilaian.*'], 'icon' => 'grade'],
+                ['label' => 'Laporan PKL', 'route' => 'dudi.laporan.index', 'active' => ['dudi.laporan.*'], 'icon' => 'report'],
             ],
         ],
         [

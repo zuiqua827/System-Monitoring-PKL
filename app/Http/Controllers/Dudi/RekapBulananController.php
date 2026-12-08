@@ -42,7 +42,14 @@ class RekapBulananController extends Controller
             }
 
             $selectedSiswa = Siswa::query()
-                ->with(['kelas.jurusan'])
+                ->with([
+                    'kelas.jurusan',
+                    'penempatan' => fn ($q) => $q
+                        ->where('dudi_id', $dudi->id)
+                        ->where('status', '!=', 'dibatalkan')
+                        ->with(['guru', 'periodePKL'])
+                        ->orderByDesc('id'),
+                ])
                 ->find((int) $siswaId);
 
             if ($selectedSiswa === null) {
@@ -51,7 +58,14 @@ class RekapBulananController extends Controller
             $this->authorize('viewRekapBulanan', $selectedSiswa);
         } else {
             $selectedSiswa = $siswaList->first();
-            $selectedSiswa?->loadMissing(['kelas.jurusan']);
+            $selectedSiswa?->load([
+                'kelas.jurusan',
+                'penempatan' => fn ($q) => $q
+                    ->where('dudi_id', $dudi->id)
+                    ->where('status', '!=', 'dibatalkan')
+                    ->with(['guru', 'periodePKL'])
+                    ->orderByDesc('id'),
+            ]);
         }
 
         [$bulan, $tahun] = $this->resolveMonthAndYear($request);
@@ -90,7 +104,14 @@ class RekapBulananController extends Controller
 
         $this->authorize('viewRekapBulanan', $siswa);
 
-        $siswa->loadMissing(['kelas.jurusan']);
+        $siswa->load([
+            'kelas.jurusan',
+            'penempatan' => fn ($q) => $q
+                ->where('dudi_id', $dudi->id)
+                ->where('status', '!=', 'dibatalkan')
+                ->with(['guru', 'periodePKL'])
+                ->orderByDesc('id'),
+        ]);
         $siswaList = $this->rekapBulananService->getEligibleSiswaForDudi($dudi->id);
 
         [$bulan, $tahun] = $this->resolveMonthAndYear($request);

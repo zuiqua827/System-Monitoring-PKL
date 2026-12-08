@@ -79,7 +79,7 @@
                 'label' => 'Utama',
                 'items' => [
                     ['label' => 'Dashboard', 'route' => 'dudi.dashboard', 'active' => ['dudi.dashboard'], 'icon' => 'dashboard'],
-                    ['label' => 'Data Siswa PKL', 'route' => 'dudi.siswa.index', 'active' => ['dudi.siswa.*'], 'icon' => 'students'],
+                    ['label' => 'Data Siswa PKL', 'route' => 'dudi.siswa.index', 'active' => ['dudi.siswa.index', 'dudi.siswa.show', 'dudi.siswa.shift.*'], 'icon' => 'students'],
                     ['label' => 'Rekap Bulanan', 'route' => 'dudi.rekap-bulanan.index', 'active' => ['dudi.rekap-bulanan.*', 'dudi.siswa.rekap-bulanan'], 'icon' => 'calendar'],
                     ['label' => 'Absensi', 'route' => 'dudi.absensi.index', 'active' => ['dudi.absensi.*'], 'icon' => 'attendance'],
                     ['label' => 'Ketidakhadiran', 'route' => 'dudi.ketidakhadiran.index', 'active' => ['dudi.ketidakhadiran.*'], 'icon' => 'calendar'],

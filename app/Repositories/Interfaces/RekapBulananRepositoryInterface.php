@@ -19,7 +19,13 @@ interface RekapBulananRepositoryInterface
      * @param string $endDate (Y-m-d)
      * @return Collection<int, Absensi>
      */
-    public function getAbsensiBySiswaAndDateRange(int $siswaId, string $startDate, string $endDate): Collection;
+    public function getAbsensiBySiswaAndDateRange(
+        int $siswaId,
+        string $startDate,
+        string $endDate,
+        ?int $guruId = null,
+        ?int $dudiId = null,
+    ): Collection;
 
     /**
      * Get activity records for a student within a specific date range.
@@ -29,7 +35,13 @@ interface RekapBulananRepositoryInterface
      * @param string $endDate (Y-m-d)
      * @return Collection<int, Aktivitas>
      */
-    public function getAktivitasBySiswaAndDateRange(int $siswaId, string $startDate, string $endDate): Collection;
+    public function getAktivitasBySiswaAndDateRange(
+        int $siswaId,
+        string $startDate,
+        string $endDate,
+        ?int $guruId = null,
+        ?int $dudiId = null,
+    ): Collection;
 
     /**
      * Get all students assigned to a specific teacher.

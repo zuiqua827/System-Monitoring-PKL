@@ -152,22 +152,27 @@ class LaporanController extends Controller
             $no = 1;
             $query->chunk(100, function ($records) use ($writer, &$no) {
                 foreach ($records as $item) {
+                    $mulai = $item->tanggal_mulai ?? $item->periodePKL?->tanggal_mulai;
+                    $selesai = $item->tanggal_selesai ?? $item->periodePKL?->tanggal_selesai;
+                    $jurusanLabel = $item->siswa?->kelas?->jurusan?->kode
+                        ?: ($item->siswa?->kelas?->jurusan?->nama ?? '-');
+
                     $writer->addRow([
                         'No' => $no++,
-                        'NIS' => $item->siswa->nis ?? '-',
-                        'NISN' => $item->siswa->nisn ?? '-',
-                        'Nama Siswa' => $item->siswa->nama ?? '-',
-                        'Jenis Kelamin' => $item->siswa->jenis_kelamin ?? '-',
-                        'Kelas' => $item->siswa->kelas->nama ?? '-',
-                        'Jurusan' => $item->siswa->kelas->jurusan->singkatan ?? '-',
-                        'No Telepon' => $item->siswa->no_telepon ?? '-',
-                        'Alamat' => $item->siswa->alamat ?? '-',
-                        'Tempat PKL / DUDI' => $item->dudi->nama_perusahaan ?? '-',
-                        'Alamat DUDI' => $item->dudi->alamat ?? '-',
-                        'Guru Pembimbing' => $item->guru->nama ?? '-',
-                        'Periode PKL' => $item->periodePKL->nama ?? '-',
-                        'Tanggal Mulai' => $item->tanggal_mulai ? \Carbon\Carbon::parse($item->tanggal_mulai)->format('d/m/Y') : '-',
-                        'Tanggal Selesai' => $item->tanggal_selesai ? \Carbon\Carbon::parse($item->tanggal_selesai)->format('d/m/Y') : '-',
+                        'NIS' => $item->siswa?->nis ?? '-',
+                        'NISN' => $item->siswa?->nisn ?? '-',
+                        'Nama Siswa' => $item->siswa?->nama ?? '-',
+                        'Jenis Kelamin' => $item->siswa?->jenis_kelamin ?? '-',
+                        'Kelas' => $item->siswa?->kelas?->nama ?? '-',
+                        'Jurusan' => $jurusanLabel,
+                        'No Telepon' => $item->siswa?->no_telepon ?? '-',
+                        'Alamat' => $item->siswa?->alamat ?? '-',
+                        'Tempat PKL / DUDI' => $item->dudi?->nama_perusahaan ?? '-',
+                        'Alamat DUDI' => $item->dudi?->alamat ?? '-',
+                        'Guru Pembimbing' => $item->guru?->nama ?? '-',
+                        'Periode PKL' => $item->periodePKL?->nama ?? '-',
+                        'Tanggal Mulai' => $mulai ? \Carbon\Carbon::parse($mulai)->format('d/m/Y') : '-',
+                        'Tanggal Selesai' => $selesai ? \Carbon\Carbon::parse($selesai)->format('d/m/Y') : '-',
                         'Status PKL' => ucfirst($item->status),
                     ]);
                 }

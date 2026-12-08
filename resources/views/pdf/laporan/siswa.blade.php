@@ -159,6 +159,10 @@
         </thead>
         <tbody>
             @foreach($penempatanPkls as $index => $item)
+                @php
+                    $mulai = $item->tanggal_mulai ?? $item->periodePKL?->tanggal_mulai;
+                    $selesai = $item->tanggal_selesai ?? $item->periodePKL?->tanggal_selesai;
+                @endphp
                 <tr>
                     <td class="center">{{ $index + 1 }}</td>
                     <td>{{ $item->siswa?->nis ?? '-' }}</td>
@@ -169,8 +173,8 @@
                     <td>{{ $item->dudi?->nama_perusahaan ?? '-' }}</td>
                     <td>{{ $item->guru?->nama ?? '-' }}</td>
                     <td>{{ $item->periodePKL?->nama ?? '-' }}</td>
-                    <td class="center">{{ $item->tanggal_mulai?->format('d/m/Y') ?? '-' }}</td>
-                    <td class="center">{{ $item->tanggal_selesai?->format('d/m/Y') ?? '-' }}</td>
+                    <td class="center">{{ $mulai ? \Carbon\Carbon::parse($mulai)->format('d/m/Y') : '-' }}</td>
+                    <td class="center">{{ $selesai ? \Carbon\Carbon::parse($selesai)->format('d/m/Y') : '-' }}</td>
                     <td class="center">{{ ucfirst($item->status) }}</td>
                 </tr>
             @endforeach

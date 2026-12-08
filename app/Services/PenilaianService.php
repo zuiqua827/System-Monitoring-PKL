@@ -323,6 +323,21 @@ class PenilaianService extends Service implements PenilaianServiceInterface
 
 
     /**
+     * Resolve consistent Tailwind badge classes for predicate labels (A+, A, B, C, D, or empty).
+     */
+    public static function getPredikatBadgeClasses(?string $predikat): string
+    {
+        return match (strtoupper(trim((string) $predikat))) {
+            'A+' => 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+            'A' => 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+            'B' => 'bg-blue-100 text-blue-800',
+            'C' => 'bg-amber-100 text-amber-800',
+            'D' => 'bg-red-100 text-red-800',
+            default => 'bg-slate-100 text-slate-600',
+        };
+    }
+
+    /**
      * {@inheritDoc}
      */
     public static function getDeskripsiPredikat(?string $predikat): string

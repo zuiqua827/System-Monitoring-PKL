@@ -65,18 +65,11 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-500">{{ ($penilaianList->firstItem() ?? 0) + $index }}</td>
                                 <td class="px-4 py-3.5 text-sm font-medium text-slate-900">{{ $penilaian->penempatanPKL?->guru?->nama ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $penilaian->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm font-bold text-slate-900">{{ $penilaian->nilai_akhir ?? '-' }}</td>
+                                <td class="px-4 py-3.5 text-sm font-bold text-slate-900">{{ $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @if($penilaian->predikat)
                                         @php
-                                            $predikatColors = [
-                                                'A' => 'bg-emerald-100 text-emerald-800',
-                                                'B' => 'bg-blue-100 text-blue-800',
-                                                'C' => 'bg-amber-100 text-amber-800',
-                                                'D' => 'bg-orange-100 text-orange-800',
-                                                'E' => 'bg-red-100 text-red-800',
-                                            ];
-                                            $colorClass = $predikatColors[$penilaian->predikat] ?? 'bg-slate-100 text-slate-800';
+                                            $colorClass = \App\Services\PenilaianService::getPredikatBadgeClasses($penilaian->predikat);
                                         @endphp
                                         <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $colorClass }}">
                                             {{ $penilaian->predikat }}
@@ -108,6 +101,7 @@
                                             </svg>
                                         </div>
                                         <p class="text-sm font-semibold text-slate-700">Belum ada data penilaian.</p>
+                                        <p class="text-xs text-slate-500">Hasil penilaian dari pembimbing DUDI atau guru pembimbing akan muncul di sini setelah diinput.</p>
                                     </div>
                                 </td>
                             </tr>

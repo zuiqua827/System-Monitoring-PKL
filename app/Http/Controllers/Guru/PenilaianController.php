@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Guru;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePenilaianRequest;
 use App\Http\Requests\UpdatePenilaianRequest;
+use App\Models\PenempatanPKL;
 use App\Models\Penilaian;
 use App\Services\Interfaces\PenilaianServiceInterface;
 use Illuminate\Http\RedirectResponse;
@@ -146,6 +147,30 @@ class PenilaianController extends Controller
      */
     public function calculateAttendanceAjax(int $penempatanPklId): \Illuminate\Http\JsonResponse
     {
+        /** @var \App\Models\User|null $user */
+        $user = Auth::user();
+        if ($user === null) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        $penempatan = PenempatanPKL::findOrFail($penempatanPklId);
+
+        if (!$user->hasRole('Super Admin')) {
+            if ($user->hasRole('Guru')) {
+                $guru = $user->guru;
+                if ($guru === null || $penempatan->guru_id !== $guru->id) {
+                    abort(403, 'Anda tidak berhak mengakses data kehadiran penempatan ini.');
+                }
+            } elseif ($user->hasRole('DUDI')) {
+                $dudi = $user->getEffectiveDudi();
+                if ($dudi === null || $penempatan->dudi_id !== $dudi->id) {
+                    abort(403, 'Anda tidak berhak mengakses data kehadiran penempatan ini.');
+                }
+            } else {
+                abort(403, 'Anda tidak memiliki hak akses ke endpoint perhitungan penilaian.');
+            }
+        }
+
         $score = $this->penilaianService->calculateKehadiranScore($penempatanPklId);
 
         return response()->json([

@@ -6,6 +6,7 @@ namespace Database\Factories;
 
 use App\Models\PenempatanPKL;
 use App\Models\Penilaian;
+use App\Services\PenilaianService;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -22,28 +23,37 @@ class PenilaianFactory extends Factory
      */
     public function definition(): array
     {
-        $nilaiAkhir = fake()->numberBetween(70, 100);
+        $kehadiran = fake()->numberBetween(70, 100);
+        $kerjasama = fake()->numberBetween(70, 100);
+        $komunikasi = fake()->numberBetween(70, 100);
+        $problemSolving = fake()->numberBetween(70, 100);
+        $teknis = fake()->numberBetween(70, 100);
+        $inisiatif = fake()->numberBetween(70, 100);
+
+        $nilaiAkhir = round((
+            ($kehadiran * 4)
+            + ($kerjasama * 2)
+            + ($komunikasi * 2)
+            + ($problemSolving * 2)
+            + ($teknis * 2)
+            + ($inisiatif * 2)
+        ) / 14, 2);
 
         return [
             'penempatan_pkl_id' => PenempatanPKL::factory(),
             'dinilai_oleh' => null,
-            'nilai_sikap' => fake()->numberBetween(70, 100),
-            'nilai_keterampilan' => fake()->numberBetween(70, 100),
-            'nilai_pengetahuan' => fake()->numberBetween(70, 100),
+            'nilai_kehadiran' => $kehadiran,
+            'nilai_kerjasama' => $kerjasama,
+            'nilai_komunikasi' => $komunikasi,
+            'nilai_problem_solving' => $problemSolving,
+            'nilai_teknis' => $teknis,
+            'nilai_inisiatif' => $inisiatif,
             'nilai_akhir' => $nilaiAkhir,
-            'predikat' => $this->predikat($nilaiAkhir),
+            'predikat' => PenilaianService::calculatePredikatStatic($nilaiAkhir),
             'status' => fake()->randomElement(['draft', 'final']),
             'tanggal_penilaian' => fake()->optional()->date(),
             'catatan' => fake()->optional()->sentence(),
+            'catatan_guru' => null,
         ];
-    }
-
-    private function predikat(int $nilai): string
-    {
-        return match (true) {
-            $nilai >= 90 => 'A',
-            $nilai >= 80 => 'B',
-            default => 'C',
-        };
     }
 }

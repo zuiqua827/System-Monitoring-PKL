@@ -44,9 +44,9 @@ class PenilaianPolicy
         if ($user->hasPermissionTo('penilaian.view')) {
             // DUDI can view penilaian of students under their company
             if ($user->hasRole('DUDI')) {
-                $dudi = $user->dudi;
+                $dudi = $user->getEffectiveDudi();
                 if ($dudi !== null) {
-                    return $penilaian->penempatanPKL->dudi_id === $dudi->id;
+                    return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
                 }
                 return false;
             }
@@ -55,7 +55,7 @@ class PenilaianPolicy
             if ($user->hasRole('Guru')) {
                 $guru = $user->guru;
                 if ($guru !== null) {
-                    return $penilaian->penempatanPKL->guru_id === $guru->id;
+                    return $penilaian->penempatanPKL?->guru_id === $guru->id;
                 }
                 return false;
             }
@@ -64,7 +64,7 @@ class PenilaianPolicy
             if ($user->hasRole('Siswa')) {
                 $siswa = $user->siswa;
                 if ($siswa !== null) {
-                    return $penilaian->penempatanPKL->siswa_id === $siswa->id;
+                    return $penilaian->penempatanPKL?->siswa_id === $siswa->id;
                 }
                 return false;
             }
@@ -97,9 +97,9 @@ class PenilaianPolicy
             }
 
             // DUDI can only edit penilaian of their own students
-            $dudi = $user->dudi;
+            $dudi = $user->getEffectiveDudi();
             if ($dudi !== null) {
-                return $penilaian->penempatanPKL->dudi_id === $dudi->id;
+                return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
             }
 
             return false;
@@ -143,9 +143,9 @@ class PenilaianPolicy
                 return false;
             }
 
-            $dudi = $user->dudi;
+            $dudi = $user->getEffectiveDudi();
             if ($dudi !== null) {
-                return $penilaian->penempatanPKL->dudi_id === $dudi->id;
+                return $penilaian->penempatanPKL?->dudi_id === $dudi->id;
             }
 
             return false;

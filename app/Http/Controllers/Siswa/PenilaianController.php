@@ -46,7 +46,11 @@ class PenilaianController extends Controller
             'per_page' => (int) $request->query('per_page', '15'),
         ]);
 
-        $penempatanAktif = $siswa->penempatan()->where('status', 'aktif')->first();
+        $penempatanAktif = $siswa->penempatan()
+            ->where('status', 'aktif')
+            ->with(['dudi', 'periodePKL', 'guru', 'penilaian'])
+            ->latest('id')
+            ->first();
 
         return view('siswa.penilaian.index', compact('penilaianList', 'penempatanAktif'));
     }

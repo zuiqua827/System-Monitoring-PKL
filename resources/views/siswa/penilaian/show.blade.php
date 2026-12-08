@@ -51,6 +51,10 @@
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tanggal Penilaian</p>
                     <p class="mt-1 text-sm font-medium text-slate-900">{{ $penilaian->tanggal_penilaian ? $penilaian->tanggal_penilaian->format('d/m/Y') : '-' }}</p>
                 </div>
+                <div class="bg-white px-6 py-4 sm:col-span-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Dinilai Oleh</p>
+                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $penilaian->dinilaiOleh?->name ?? '-' }}</p>
+                </div>
             </div>
         </div>
 
@@ -66,6 +70,7 @@
                         <tr class="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-500 uppercase tracking-wider">
                             <th class="px-4 py-3 text-center w-12">No</th>
                             <th class="px-4 py-3">Aspek Penilaian</th>
+                            <th class="px-4 py-3 text-center w-20">Bobot</th>
                             <th class="px-4 py-3 text-center w-20">Nilai</th>
                             <th class="px-4 py-3 text-center w-24">Predikat</th>
                             <th class="px-4 py-3">Deskripsi Aspek</th>
@@ -74,30 +79,27 @@
                     <tbody class="divide-y divide-slate-100 text-sm">
                         @php
                             $aspekList = [
-                                ['no' => 1, 'key' => 'kehadiran', 'nama' => 'Kehadiran', 'nilai' => $penilaian->nilai_kehadiran],
-                                ['no' => 2, 'key' => 'kerjasama', 'nama' => 'Kerja Sama', 'nilai' => $penilaian->nilai_kerjasama],
-                                ['no' => 3, 'key' => 'komunikasi', 'nama' => 'Komunikasi', 'nilai' => $penilaian->nilai_komunikasi],
-                                ['no' => 4, 'key' => 'problem_solving', 'nama' => 'Problem Solving', 'nilai' => $penilaian->nilai_problem_solving],
-                                ['no' => 5, 'key' => 'teknis', 'nama' => 'Teknis', 'nilai' => $penilaian->nilai_teknis],
-                                ['no' => 6, 'key' => 'inisiatif', 'nama' => 'Inisiatif', 'nilai' => $penilaian->nilai_inisiatif],
+                                ['no' => 1, 'key' => 'kehadiran', 'nama' => 'Kehadiran', 'bobot' => 4, 'nilai' => $penilaian->nilai_kehadiran],
+                                ['no' => 2, 'key' => 'kerjasama', 'nama' => 'Kerja Sama', 'bobot' => 2, 'nilai' => $penilaian->nilai_kerjasama],
+                                ['no' => 3, 'key' => 'komunikasi', 'nama' => 'Komunikasi', 'bobot' => 2, 'nilai' => $penilaian->nilai_komunikasi],
+                                ['no' => 4, 'key' => 'problem_solving', 'nama' => 'Problem Solving', 'bobot' => 2, 'nilai' => $penilaian->nilai_problem_solving],
+                                ['no' => 5, 'key' => 'teknis', 'nama' => 'Teknis', 'bobot' => 2, 'nilai' => $penilaian->nilai_teknis],
+                                ['no' => 6, 'key' => 'inisiatif', 'nama' => 'Inisiatif', 'bobot' => 2, 'nilai' => $penilaian->nilai_inisiatif],
                             ];
                         @endphp
                         @foreach($aspekList as $asp)
                             @php
                                 $pred = \App\Services\PenilaianService::calculatePredikatStatic($asp['nilai']) ?? '-';
                                 $desk = \App\Services\PenilaianService::getDeskripsiAspek($asp['key'], $asp['nilai']);
+                                $badgeClass = \App\Services\PenilaianService::getPredikatBadgeClasses($pred === '-' ? null : $pred);
                             @endphp
                             <tr class="hover:bg-slate-50/80 transition">
                                 <td class="px-4 py-3.5 text-center text-slate-500 font-medium">{{ $asp['no'] }}</td>
                                 <td class="px-4 py-3.5 font-bold text-slate-900">{{ $asp['nama'] }}</td>
+                                <td class="px-4 py-3.5 text-center text-slate-600">{{ $asp['bobot'] }}</td>
                                 <td class="px-4 py-3.5 text-center font-bold text-slate-900">{{ $asp['nilai'] ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-center">
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold
-                                        @if($pred === 'A+') bg-emerald-100 text-emerald-800
-                                        @elseif($pred === 'A') bg-emerald-50 text-emerald-700 border border-emerald-200
-                                        @elseif($pred === 'B') bg-blue-100 text-blue-800
-                                        @elseif($pred === 'C') bg-amber-100 text-amber-800
-                                        @else bg-red-100 text-red-800 @endif">
+                                    <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold {{ $badgeClass }}">
                                         {{ $pred }}
                                     </span>
                                 </td>
@@ -113,26 +115,44 @@
         <div class="grid gap-4 sm:grid-cols-2">
             <div class="rounded-2xl border border-blue-200 bg-blue-50 p-6 text-center">
                 <p class="text-xs font-semibold uppercase tracking-wide text-blue-600">Nilai Akhir</p>
-                <p class="mt-2 text-3xl font-bold text-blue-700">{{ $penilaian->nilai_akhir ?? '-' }}</p>
+                <p class="mt-2 text-3xl font-bold text-blue-700">{{ $penilaian->nilai_akhir !== null ? number_format((float) $penilaian->nilai_akhir, 2) : '-' }}</p>
             </div>
             <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
                 <p class="text-xs font-semibold uppercase tracking-wide text-emerald-600">Predikat Nilai Akhir</p>
-                <p class="mt-2 text-3xl font-bold text-emerald-700">
-                    {{ $penilaian->predikat ?? '-' }}
-                </p>
+                <div class="mt-2">
+                    @if($penilaian->predikat)
+                        <span class="inline-flex items-center rounded-full px-4 py-1 text-2xl font-bold {{ \App\Services\PenilaianService::getPredikatBadgeClasses($penilaian->predikat) }}">
+                            {{ $penilaian->predikat }}
+                        </span>
+                    @else
+                        <p class="text-3xl font-bold text-slate-400">-</p>
+                    @endif
+                </div>
             </div>
         </div>
 
-        {{-- Deskripsi Nilai Akhir & Catatan DUDI --}}
+        {{-- Deskripsi Nilai Akhir & Catatan DUDI / Guru --}}
         <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm space-y-4">
             <div>
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Deskripsi Nilai Akhir</p>
-                <p class="mt-1 text-sm text-slate-700 leading-relaxed">{{ \App\Services\PenilaianService::getDeskripsiPredikat($penilaian->predikat) }}</p>
+                <p class="mt-1 text-sm text-slate-700 leading-relaxed">
+                    @if($penilaian->predikat)
+                        {{ \App\Services\PenilaianService::getDeskripsiPredikat($penilaian->predikat) }}
+                    @else
+                        Deskripsi nilai akhir akan tersedia setelah seluruh aspek penilaian lengkap.
+                    @endif
+                </p>
             </div>
             <div class="border-t border-slate-100 pt-4">
                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan DUDI</p>
                 <p class="mt-1 text-sm text-slate-700">{{ $penilaian->catatan ?: 'Belum ada catatan dari DUDI.' }}</p>
             </div>
+            @if($penilaian->catatan_guru)
+                <div class="border-t border-slate-100 pt-4">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Catatan Guru Pembimbing</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ $penilaian->catatan_guru }}</p>
+                </div>
+            @endif
         </div>
     </div>
 </div>

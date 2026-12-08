@@ -130,20 +130,22 @@
             {{-- Nilai Akhir --}}
             @if(isset($stats['nilai_akhir']))
             <article class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm">
-                <h3 class="text-base font-bold text-slate-900">Nilai PKL</h3>
-                <p class="mt-1 text-sm text-slate-500">Nilai akhir PKL Anda</p>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Nilai PKL</h3>
+                        <p class="mt-1 text-sm text-slate-500">Nilai akhir PKL Anda</p>
+                    </div>
+                    <a href="{{ $penempatanAktif->penilaian ? route('siswa.penilaian.show', $penempatanAktif->penilaian->id) : route('siswa.penilaian.index') }}" class="inline-flex items-center rounded-xl bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-100">
+                        Lihat Rincian
+                    </a>
+                </div>
                 <div class="mt-6 flex flex-wrap sm:flex-nowrap items-center gap-6">
                     <div class="inline-flex h-24 min-w-[6rem] px-6 items-center justify-center whitespace-nowrap rounded-2xl bg-blue-50">
-                        <span class="text-4xl font-extrabold text-blue-600">{{ $stats['nilai_akhir'] }}</span>
+                        <span class="text-4xl font-extrabold text-blue-600">{{ number_format((float) $stats['nilai_akhir'], 2) }}</span>
                     </div>
                     <div>
-                        <span class="inline-flex items-center rounded-full px-4 py-1.5 text-sm font-bold
-                            @if($stats['predikat'] == 'A') bg-emerald-100 text-emerald-800
-                            @elseif($stats['predikat'] == 'B') bg-blue-100 text-blue-800
-                            @elseif($stats['predikat'] == 'C') bg-amber-100 text-amber-800
-                            @elseif($stats['predikat'] == 'D') bg-orange-100 text-orange-800
-                            @else bg-red-100 text-red-800 @endif">
-                            {{ $stats['predikat'] }}
+                        <span class="inline-flex items-center rounded-full px-4 py-1.5 text-sm font-bold {{ \App\Services\PenilaianService::getPredikatBadgeClasses($stats['predikat'] ?? null) }}">
+                            {{ $stats['predikat'] ?? '-' }}
                         </span>
                         <p class="mt-1 text-sm text-slate-500">Predikat</p>
                     </div>

@@ -85,6 +85,7 @@ class PenilaianRepository extends EloquentRepository implements PenilaianReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -141,6 +142,7 @@ class PenilaianRepository extends EloquentRepository implements PenilaianReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -172,6 +174,7 @@ class PenilaianRepository extends EloquentRepository implements PenilaianReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 
@@ -222,6 +225,7 @@ class PenilaianRepository extends EloquentRepository implements PenilaianReposit
 
         return $query
             ->orderBy($sortBy, $sortDirection)
+            ->orderByDesc('id')
             ->paginate(min(max($perPage, 1), 100));
     }
 

@@ -35,7 +35,7 @@ class PenilaianController extends Controller
 
     public function index(Request $request): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }
@@ -53,7 +53,7 @@ class PenilaianController extends Controller
 
     public function show(int $id): View
     {
-        $dudi = Auth::user()->dudi;
+        $dudi = Auth::user()->getEffectiveDudi();
         if (!$dudi) {
             abort(403, 'Data DUDI tidak ditemukan.');
         }
@@ -61,7 +61,7 @@ class PenilaianController extends Controller
         $penilaian = $this->penilaianService->findOrFail($id);
         $penilaian->load(['penempatanPKL.siswa.kelas.jurusan', 'penempatanPKL.guru', 'dinilaiOleh']);
 
-        if ($penilaian->penempatanPKL->dudi_id !== $dudi->id) {
+        if ($penilaian->penempatanPKL?->dudi_id !== $dudi->id) {
             abort(403, 'Anda tidak memiliki akses ke penilaian ini.');
         }
 

@@ -42,7 +42,15 @@
                                 </div>
                                 <div>
                                     <dt class="text-sm font-medium text-slate-500">Status Kehadiran</dt>
-                                    <dd class="mt-1 text-sm font-semibold text-slate-900">{{ ucfirst($absensi->status) }}</dd>
+                                    @php
+                                        $badge = \App\Enums\AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+                                    @endphp
+                                    <dd class="mt-1">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                            <span class="h-1.5 w-1.5 rounded-full {{ $badge['dot_color'] }}"></span>
+                                            {{ $badge['label'] }}
+                                        </span>
+                                    </dd>
                                 </div>
                                 <div class="sm:col-span-2">
                                     <dt class="text-sm font-medium text-slate-500">Lokasi / Jarak GPS</dt>

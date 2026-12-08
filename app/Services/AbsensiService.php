@@ -259,22 +259,13 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         $dudi = $penempatan->dudi;
         $activeShift = $this->resolveActiveShift($penempatan, $data);
-
-        if ($activeShift !== null) {
-            $jamMasukRef = $activeShift->getNormalizedJamMasuk();
-            $batasTerlambatRef = $activeShift->getEffectiveBatasTerlambat();
-            $batasSangatTerlambatRef = $activeShift->getEffectiveBatasSangatTerlambat();
-        } else {
-            $jamMasukRef = $dudi->jam_masuk ?? '08:00:00';
-            $batasTerlambatRef = $dudi->getEffectiveBatasTerlambat();
-            $batasSangatTerlambatRef = $dudi->getEffectiveBatasSangatTerlambat();
-        }
+        $schedule = $this->resolveScheduleTimes($dudi, $activeShift);
 
         [$status, $keterangan] = $this->determineCheckInStatus(
             $waktuPresensi,
-            $jamMasukRef,
-            $batasTerlambatRef,
-            $batasSangatTerlambatRef,
+            $schedule['jam_masuk'],
+            $schedule['batas_terlambat'],
+            $schedule['batas_sangat_terlambat'],
         );
 
         $fotoPath = null;
@@ -883,7 +874,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         ?string $batasTerlambatStr = null,
         ?string $batasSangatTerlambatStr = null
     ): array {
-        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $timezone = $this->resolveTimezone();
         $jamMasukRaw = ($jamMasukDudi === null || $jamMasukDudi === '') ? '08:00:00' : $jamMasukDudi;
         $jamMasuk = $jamMasukRaw instanceof \DateTimeInterface
             ? $jamMasukRaw->format('H:i:s')
@@ -903,8 +894,13 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $waktuPresensi->toDateString() . ' ' . Carbon::parse($batasTerlambatStr, $timezone)->format('H:i:s'),
                 $timezone,
             );
-            if ($parsedBatas !== false && $parsedBatas->gte($jamMasukCarbon)) {
-                $batasTerlambatCarbon = $parsedBatas;
+            if ($parsedBatas !== false) {
+                if ($jamMasukCarbon->hour >= 20 && $parsedBatas->hour < 6) {
+                    $parsedBatas = $parsedBatas->addDay();
+                }
+                if ($parsedBatas->gte($jamMasukCarbon)) {
+                    $batasTerlambatCarbon = $parsedBatas;
+                }
             }
         }
 
@@ -914,9 +910,12 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             $waktuPresensi->toDateString() . ' ' . Carbon::parse($batasSangatTerlambatStr, $timezone)->format('H:i:s'),
             $timezone,
         );
+        if ($batasSangatTerlambatCarbon !== false && $jamMasukCarbon->hour >= 20 && $batasSangatTerlambatCarbon->hour < 6) {
+            $batasSangatTerlambatCarbon = $batasSangatTerlambatCarbon->addDay();
+        }
 
         // Safeguard if batas_sangat_terlambat is set earlier than or equal to batasTerlambat
-        if ($batasSangatTerlambatCarbon->lte($batasTerlambatCarbon)) {
+        if ($batasSangatTerlambatCarbon === false || $batasSangatTerlambatCarbon->lte($batasTerlambatCarbon)) {
             $batasSangatTerlambatCarbon = $jamMasukCarbon->copy()->addMinutes(60);
         }
 
@@ -942,7 +941,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      * - waktuCheckOut >= jamPulang -> Tepat Waktu
      * - waktuCheckOut < jamPulang -> Pulang Sebelum Waktu
      *
-     * @return array{status: string, key: string, badge_color: string}
+     * @return array{status: string, key: string, badge_color: string, dot_color: string}
      */
     public function determineCheckOutStatus(
         ?CarbonInterface $waktuCheckOut,
@@ -954,10 +953,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'status' => 'Belum Check Out',
                 'key' => 'belum_checkout',
                 'badge_color' => 'bg-blue-100 text-blue-800',
+                'dot_color' => 'bg-blue-500',
             ];
         }
 
-        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $timezone = $this->resolveTimezone();
         $date = $dateString ?? $waktuCheckOut->toDateString();
 
         $jamPulangRaw = ($jamPulangDudi === null || trim((string) $jamPulangDudi) === '') ? '16:00:00' : $jamPulangDudi;
@@ -977,6 +977,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'status' => 'Tepat Waktu',
                 'key' => 'tepat_waktu',
                 'badge_color' => 'bg-emerald-100 text-emerald-800',
+                'dot_color' => 'bg-emerald-500',
             ];
         }
 
@@ -985,7 +986,98 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             'status' => 'Pulang Sebelum Waktu',
             'key' => 'pulang_sebelum_waktu',
             'badge_color' => 'bg-amber-100 text-amber-800',
+            'dot_color' => 'bg-amber-500',
         ];
+    }
+
+    /**
+     * Resolve authoritative schedule thresholds (Shift when active, otherwise regular DUDI).
+     *
+     * @return array{jam_masuk: string, jam_pulang: string, batas_terlambat: string, batas_sangat_terlambat: string, is_overnight: bool, shift_name: string|null}
+     */
+    private function resolveScheduleTimes(?\App\Models\Dudi $dudi, ?\App\Models\DudiShift $shift): array
+    {
+        $timezone = $this->resolveTimezone();
+
+        if ($shift !== null) {
+            return [
+                'jam_masuk' => $shift->getNormalizedJamMasuk(),
+                'jam_pulang' => $shift->getNormalizedJamPulang(),
+                'batas_terlambat' => $shift->getEffectiveBatasTerlambat(),
+                'batas_sangat_terlambat' => $shift->getEffectiveBatasSangatTerlambat(),
+                'is_overnight' => (bool) $shift->is_overnight,
+                'shift_name' => $shift->nama_shift,
+            ];
+        }
+
+        $rawJamMasuk = $dudi?->jam_masuk;
+        $rawJamPulang = $dudi?->jam_pulang;
+
+        $jamMasuk = $rawJamMasuk instanceof \DateTimeInterface
+            ? $rawJamMasuk->format('H:i:s')
+            : (trim((string) $rawJamMasuk) !== '' ? Carbon::parse((string) $rawJamMasuk, $timezone)->format('H:i:s') : '08:00:00');
+        $jamPulang = $rawJamPulang instanceof \DateTimeInterface
+            ? $rawJamPulang->format('H:i:s')
+            : (trim((string) $rawJamPulang) !== '' ? Carbon::parse((string) $rawJamPulang, $timezone)->format('H:i:s') : '16:00:00');
+
+        return [
+            'jam_masuk' => $jamMasuk,
+            'jam_pulang' => $jamPulang,
+            'batas_terlambat' => $dudi?->getEffectiveBatasTerlambat() ?? '08:15:00',
+            'batas_sangat_terlambat' => $dudi?->getEffectiveBatasSangatTerlambat() ?? '09:00:00',
+            'is_overnight' => false,
+            'shift_name' => null,
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function resolveAttendanceBadge(?Absensi $absensi, ?\App\Models\Dudi $dudi = null): array
+    {
+        if ($absensi === null) {
+            return [
+                'label' => 'Belum Presensi Hari Ini',
+                'badge_color' => 'bg-amber-100 text-amber-800',
+                'dot_color' => 'bg-amber-500',
+            ];
+        }
+
+        if ($absensi->status !== null && $absensi->status !== '') {
+            return AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+        }
+
+        if ($absensi->jam_masuk === null) {
+            return [
+                'label' => 'Belum Check In',
+                'badge_color' => 'bg-amber-100 text-amber-800',
+                'dot_color' => 'bg-amber-500',
+            ];
+        }
+
+        $timezone = $this->resolveTimezone();
+        $today = Carbon::today($timezone)->toDateString();
+        $dateString = $absensi->tanggal
+            ? ($absensi->tanggal instanceof \DateTimeInterface ? $absensi->tanggal->format('Y-m-d') : (string) $absensi->tanggal)
+            : $today;
+
+        $dudi = $dudi ?? $absensi->penempatanPKL?->dudi ?? $absensi->penempatan?->dudi;
+        $shift = $absensi->shift ?? ($dudi?->is_shift ? $absensi->penempatanPKL?->shift : null);
+        $schedule = $this->resolveScheduleTimes($dudi, $shift);
+        $checkInCarbon = $this->parseTimeToCarbon($absensi->jam_masuk, $dateString, $timezone);
+
+        if ($checkInCarbon === null) {
+            return AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+        }
+
+        [$statusVal, $keteranganVal] = $this->determineCheckInStatus(
+            $checkInCarbon,
+            $schedule['jam_masuk'],
+            $schedule['batas_terlambat'],
+            $schedule['batas_sangat_terlambat'],
+        );
+
+        return AbsensiStatus::resolveDisplayBadge($statusVal, $keteranganVal);
     }
 
     /**
@@ -1002,62 +1094,28 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         // Resolve DUDI and optional Shift schedule (backward compatible for non-shift DUDI)
         $dudi = $dudi ?? $absensi?->penempatanPKL?->dudi ?? $absensi?->penempatan?->dudi;
         $shift = $absensi?->shift ?? ($dudi?->is_shift ? $absensi?->penempatanPKL?->shift : null);
+        $schedule = $this->resolveScheduleTimes($dudi, $shift);
 
-        if ($shift !== null) {
-            $jamMasukDudi = $shift->getNormalizedJamMasuk();
-            $jamPulangDudi = $shift->getNormalizedJamPulang();
-            $batasTerlambat = $shift->getEffectiveBatasTerlambat();
-            $batasSangatTerlambat = $shift->getEffectiveBatasSangatTerlambat();
-        } else {
-            $jamMasukDudi = $dudi?->jam_masuk ?? '08:00:00';
-            $jamPulangDudi = $dudi?->jam_pulang ?? '16:00:00';
-            $batasSangatTerlambat = $dudi?->getEffectiveBatasSangatTerlambat() ?? '09:00:00';
-            $batasTerlambat = $dudi?->getEffectiveBatasTerlambat() ?? '08:15:00';
-        }
+        $overallBadge = $this->resolveAttendanceBadge($absensi, $dudi);
 
         // Check In Details
         $checkInCarbon = $absensi?->jam_masuk
             ? $this->parseTimeToCarbon($absensi->jam_masuk, $dateString, $timezone)
             : null;
 
-        $checkInStatus = 'Belum Check In';
-        $checkInColor = 'bg-amber-100 text-amber-800';
         $checkInTimeFormatted = $checkInCarbon ? $checkInCarbon->format('H:i') : null;
-
         if ($checkInCarbon !== null) {
-            // Handle non-attendance enum cases if present (izin/sakit/alpha)
-            if ($absensi?->status === AbsensiStatus::IZIN->value) {
-                $checkInStatus = 'Izin';
-                $checkInColor = 'bg-blue-100 text-blue-800';
-            } elseif ($absensi?->status === AbsensiStatus::SAKIT->value) {
-                $checkInStatus = 'Sakit';
-                $checkInColor = 'bg-orange-100 text-orange-800';
-            } elseif ($absensi?->status === AbsensiStatus::ALPHA->value) {
-                $checkInStatus = 'Tidak Hadir';
-                $checkInColor = 'bg-red-100 text-red-800';
-            } elseif ($absensi !== null && in_array($absensi->status, [AbsensiStatus::HADIR->value, AbsensiStatus::TERLAMBAT->value], true)) {
-                $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
-                $checkInStatus = $badge['label'];
-                $checkInColor = $badge['badge_color'];
-            } else {
-                [$statusVal, $keteranganVal] = $this->determineCheckInStatus(
-                    $checkInCarbon,
-                    $jamMasukDudi,
-                    $batasTerlambat,
-                    $batasSangatTerlambat,
-                );
-
-                if ($statusVal === AbsensiStatus::HADIR->value) {
-                    $checkInStatus = 'Tepat Waktu';
-                    $checkInColor = 'bg-emerald-100 text-emerald-800';
-                } elseif ($keteranganVal === self::SANGAT_TERLAMBAT || $absensi?->keterangan === self::SANGAT_TERLAMBAT) {
-                    $checkInStatus = 'Sangat Terlambat';
-                    $checkInColor = 'bg-red-100 text-red-800';
-                } else {
-                    $checkInStatus = 'Terlambat';
-                    $checkInColor = 'bg-amber-100 text-amber-800';
-                }
-            }
+            $checkInStatus = $overallBadge['label'];
+            $checkInColor = $overallBadge['badge_color'];
+            $checkInDotColor = $overallBadge['dot_color'];
+        } elseif ($absensi !== null && in_array($absensi->status, [AbsensiStatus::IZIN->value, AbsensiStatus::SAKIT->value, AbsensiStatus::ALPHA->value], true)) {
+            $checkInStatus = $overallBadge['label'];
+            $checkInColor = $overallBadge['badge_color'];
+            $checkInDotColor = $overallBadge['dot_color'];
+        } else {
+            $checkInStatus = 'Belum Check In';
+            $checkInColor = 'bg-amber-100 text-amber-800';
+            $checkInDotColor = 'bg-amber-500';
         }
 
         // Check Out Details
@@ -1066,7 +1124,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             : null;
 
         $targetPulangDate = $dateString;
-        if ($shift !== null && $shift->is_overnight && $jamPulangDudi <= $jamMasukDudi) {
+        if ($schedule['is_overnight'] && $schedule['jam_pulang'] <= $schedule['jam_masuk']) {
             $targetPulangDate = Carbon::parse($dateString, $timezone)->addDay()->toDateString();
             if ($checkOutCarbon !== null && $checkInCarbon !== null && $checkOutCarbon->lt($checkInCarbon)) {
                 $checkOutCarbon = $checkOutCarbon->copy()->addDay();
@@ -1074,20 +1132,30 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         }
 
         $checkOutTimeFormatted = $checkOutCarbon ? $checkOutCarbon->format('H:i') : null;
-        $checkOutResult = $this->determineCheckOutStatus($checkOutCarbon, $jamPulangDudi, $targetPulangDate);
+        $checkOutResult = $this->determineCheckOutStatus($checkOutCarbon, $schedule['jam_pulang'], $targetPulangDate);
 
         return [
+            'overall' => $overallBadge,
             'check_in' => [
                 'time' => $checkInTimeFormatted,
                 'status' => $checkInStatus,
                 'badge_color' => $checkInColor,
+                'dot_color' => $checkInDotColor,
                 'is_valid' => $checkInCarbon !== null,
             ],
             'check_out' => [
                 'time' => $checkOutTimeFormatted,
                 'status' => $checkOutResult['status'],
                 'badge_color' => $checkOutResult['badge_color'],
+                'dot_color' => $checkOutResult['dot_color'],
                 'is_valid' => $checkOutCarbon !== null,
+            ],
+            'schedule' => [
+                'shift_name' => $schedule['shift_name'],
+                'jam_masuk' => substr($schedule['jam_masuk'], 0, 5),
+                'batas_terlambat' => substr($schedule['batas_terlambat'], 0, 5),
+                'jam_pulang' => substr($schedule['jam_pulang'], 0, 5),
+                'timezone' => $timezone,
             ],
         ];
     }

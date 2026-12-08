@@ -194,18 +194,23 @@ class Dudi extends Model
      */
     public function getEffectiveBatasTerlambat(): string
     {
-        $val = $this->batas_terlambat;
-        if ($val instanceof \DateTimeInterface) {
-            return $val->format('H:i:s');
-        }
-        if ($val) {
-            return (string) $val;
-        }
-
+        $jamMasukStr = null;
         if ($this->jam_masuk) {
             $jamMasukStr = $this->jam_masuk instanceof \DateTimeInterface
                 ? $this->jam_masuk->format('H:i:s')
                 : (string) $this->jam_masuk;
+        }
+
+        $val = $this->batas_terlambat;
+        $batasStr = $val instanceof \DateTimeInterface
+            ? $val->format('H:i:s')
+            : ($val ? trim((string) $val) : null);
+
+        if ($batasStr !== null && $batasStr !== '' && ($jamMasukStr === null || $batasStr >= $jamMasukStr)) {
+            return $batasStr;
+        }
+
+        if ($jamMasukStr !== null && $jamMasukStr !== '') {
             $toleransi = max(0, (int) ($this->toleransi_keterlambatan ?? 15));
             try {
                 return Carbon::parse($jamMasukStr)->addMinutes($toleransi)->format('H:i:s');
@@ -222,18 +227,23 @@ class Dudi extends Model
      */
     public function getEffectiveBatasSangatTerlambat(): string
     {
-        $val = $this->batas_sangat_terlambat;
-        if ($val instanceof \DateTimeInterface) {
-            return $val->format('H:i:s');
-        }
-        if ($val) {
-            return (string) $val;
-        }
-
+        $jamMasukStr = null;
         if ($this->jam_masuk) {
             $jamMasukStr = $this->jam_masuk instanceof \DateTimeInterface
                 ? $this->jam_masuk->format('H:i:s')
                 : (string) $this->jam_masuk;
+        }
+
+        $val = $this->batas_sangat_terlambat;
+        $batasStr = $val instanceof \DateTimeInterface
+            ? $val->format('H:i:s')
+            : ($val ? trim((string) $val) : null);
+
+        if ($batasStr !== null && $batasStr !== '' && ($jamMasukStr === null || $batasStr > $jamMasukStr)) {
+            return $batasStr;
+        }
+
+        if ($jamMasukStr !== null && $jamMasukStr !== '') {
             try {
                 return Carbon::parse($jamMasukStr)->addMinutes(60)->format('H:i:s');
             } catch (\Throwable) {

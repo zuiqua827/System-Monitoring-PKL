@@ -1,9 +1,12 @@
 @php
     /**
      * @var \App\Models\Absensi $absensi
+     * @var array|null $statusDetails
      */
     use App\Enums\AbsensiStatus;
     use App\Enums\StatusValidasi;
+    $resolvedDetails = $statusDetails ?? $absensi->getPresensiStatusDetails($absensi->penempatanPKL?->dudi);
+    $statusBadge = $resolvedDetails['overall'] ?? $absensi->getResolvedStatusBadge($absensi->penempatanPKL?->dudi);
 @endphp
 
 @extends('layouts.app')
@@ -36,46 +39,44 @@
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</p>
                     <div class="mt-1">
-                        @php
-                            $statusEnum = AbsensiStatus::tryFrom($absensi->status);
-                            $statusLabel = $absensi->status === 'terlambat' && $absensi->keterangan === 'Sangat Terlambat'
-                                ? 'Sangat Terlambat'
-                                : $statusEnum?->label();
-                        @endphp
-                        @if($statusEnum)
-                            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold
-                                @switch($statusEnum->value)
-                                    @case('hadir') bg-emerald-100 text-emerald-700 @break
-                                    @case('terlambat') bg-amber-100 text-amber-700 @break
-                                    @case('izin') bg-blue-100 text-blue-700 @break
-                                    @case('sakit') bg-orange-100 text-orange-700 @break
-                                    @case('alpha') bg-red-100 text-red-700 @break
-                                    @default bg-slate-100 text-slate-700
-                                @endswitch">
-                                <span class="h-1.5 w-1.5 rounded-full
-                                    @switch($statusEnum->value)
-                                        @case('hadir') bg-emerald-500 @break
-                                        @case('terlambat') bg-amber-500 @break
-                                        @case('izin') bg-blue-500 @break
-                                        @case('sakit') bg-orange-500 @break
-                                        @case('alpha') bg-red-500 @break
-                                        @default bg-slate-500
-                                    @endswitch"></span>
-                                {{ $statusLabel }}
-                            </span>
-                        @else
-                            <span class="text-slate-400">{{ $absensi->status }}</span>
-                        @endif
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold {{ $statusBadge['badge_color'] }}">
+                            <span class="h-1.5 w-1.5 rounded-full {{ $statusBadge['dot_color'] }}"></span>
+                            {{ $statusBadge['label'] }}
+                        </span>
                     </div>
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Masuk</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</p>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <p class="text-sm font-medium text-slate-900">{{ $absensi->jam_masuk ? $absensi->jam_masuk->format('H:i') : '-' }}</p>
+                        @if($absensi->jam_masuk)
+                            <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold {{ $resolvedDetails['check_in']['badge_color'] }}">
+                                <span class="h-1.5 w-1.5 rounded-full {{ $resolvedDetails['check_in']['dot_color'] ?? $statusBadge['dot_color'] }}"></span>
+                                {{ $resolvedDetails['check_in']['status'] }}
+                            </span>
+                        @endif
+                    </div>
                 </div>
                 <div class="bg-white px-6 py-4">
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam Pulang</p>
-                    <p class="mt-1 text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</p>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <p class="text-sm font-medium text-slate-900">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</p>
+                        <span class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold {{ $resolvedDetails['check_out']['badge_color'] }}">
+                            {{ $resolvedDetails['check_out']['status'] }}
+                        </span>
+                    </div>
                 </div>
+                @if(!empty($resolvedDetails['schedule']))
+                <div class="bg-white px-6 py-4 sm:col-span-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jadwal Acuan ({{ $resolvedDetails['schedule']['timezone'] }})</p>
+                    <p class="mt-1 text-sm text-slate-700">
+                        @if(!empty($resolvedDetails['schedule']['shift_name']))
+                            <span class="font-semibold text-indigo-700">{{ $resolvedDetails['schedule']['shift_name'] }}</span> ·
+                        @endif
+                        Masuk {{ $resolvedDetails['schedule']['jam_masuk'] }} (Batas Tepat Waktu: {{ $resolvedDetails['schedule']['batas_terlambat'] }}) · Pulang {{ $resolvedDetails['schedule']['jam_pulang'] }}
+                    </p>
+                </div>
+                @endif
                 @php
                     $validasiEnum = StatusValidasi::tryFrom((string) ($absensi->status_validasi ?? ''));
                 @endphp

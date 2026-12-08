@@ -61,9 +61,9 @@ enum AbsensiStatus: string
     }
 
     /**
-     * Resolve consistent display label and Tailwind badge classes across Siswa, DUDI, and Admin dashboards.
+     * Resolve consistent display label and Tailwind badge classes across Siswa, DUDI, Guru, and Admin dashboards.
      *
-     * @return array{label: string, badge_color: string}
+     * @return array{label: string, badge_color: string, dot_color: string}
      */
     public static function resolveDisplayBadge(?string $status, ?string $keterangan = null): array
     {
@@ -73,6 +73,7 @@ enum AbsensiStatus: string
             return [
                 'label' => 'Sangat Terlambat',
                 'badge_color' => 'bg-red-100 text-red-800',
+                'dot_color' => 'bg-red-500',
             ];
         }
 
@@ -80,15 +81,36 @@ enum AbsensiStatus: string
             return [
                 'label' => $status !== null && $status !== '' ? ucfirst($status) : '-',
                 'badge_color' => 'bg-slate-100 text-slate-800',
+                'dot_color' => 'bg-slate-500',
             ];
         }
 
         return match ($enum) {
-            self::HADIR => ['label' => $enum->label(), 'badge_color' => 'bg-emerald-100 text-emerald-800'],
-            self::TERLAMBAT => ['label' => $enum->label(), 'badge_color' => 'bg-amber-100 text-amber-800'],
-            self::IZIN => ['label' => $enum->label(), 'badge_color' => 'bg-blue-100 text-blue-800'],
-            self::SAKIT => ['label' => $enum->label(), 'badge_color' => 'bg-orange-100 text-orange-800'],
-            self::ALPHA => ['label' => $enum->label(), 'badge_color' => 'bg-red-100 text-red-800'],
+            self::HADIR => [
+                'label' => $enum->label(),
+                'badge_color' => 'bg-emerald-100 text-emerald-800',
+                'dot_color' => 'bg-emerald-500',
+            ],
+            self::TERLAMBAT => [
+                'label' => $enum->label(),
+                'badge_color' => 'bg-amber-100 text-amber-800',
+                'dot_color' => 'bg-amber-500',
+            ],
+            self::IZIN => [
+                'label' => $enum->label(),
+                'badge_color' => 'bg-blue-100 text-blue-800',
+                'dot_color' => 'bg-blue-500',
+            ],
+            self::SAKIT => [
+                'label' => $enum->label(),
+                'badge_color' => 'bg-orange-100 text-orange-800',
+                'dot_color' => 'bg-orange-500',
+            ],
+            self::ALPHA => [
+                'label' => $enum->label(),
+                'badge_color' => 'bg-red-100 text-red-800',
+                'dot_color' => 'bg-red-500',
+            ],
         };
     }
 }

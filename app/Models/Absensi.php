@@ -161,6 +161,16 @@ class Absensi extends Model
         return $this->belongsTo(PenempatanPKL::class, 'penempatan_pkl_id', 'id');
     }
 
+    /**
+     * Resolve the canonical status badge for list and detail views.
+     *
+     * @return array{label: string, badge_color: string, dot_color: string}
+     */
+    public function getResolvedStatusBadge(?\App\Models\Dudi $dudi = null): array
+    {
+        return app(\App\Services\Interfaces\AbsensiServiceInterface::class)->resolveAttendanceBadge($this, $dudi);
+    }
+
     public function getPresensiStatusDetails(?\App\Models\Dudi $dudi = null): array
     {
         return app(\App\Services\Interfaces\AbsensiServiceInterface::class)->getPresensiStatusDetails($this, $dudi);

@@ -40,32 +40,12 @@
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</p>
                     <div class="mt-1">
                         @php
-                            $statusEnum = AbsensiStatus::tryFrom($absensi->status);
+                            $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
                         @endphp
-                        @if($statusEnum)
-                            <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold
-                                @switch($statusEnum->value)
-                                    @case('hadir') bg-emerald-100 text-emerald-700 @break
-                                    @case('terlambat') bg-amber-100 text-amber-700 @break
-                                    @case('izin') bg-blue-100 text-blue-700 @break
-                                    @case('sakit') bg-orange-100 text-orange-700 @break
-                                    @case('alpha') bg-red-100 text-red-700 @break
-                                    @default bg-slate-100 text-slate-700
-                                @endswitch">
-                                <span class="h-1.5 w-1.5 rounded-full
-                                    @switch($statusEnum->value)
-                                        @case('hadir') bg-emerald-500 @break
-                                        @case('terlambat') bg-amber-500 @break
-                                        @case('izin') bg-blue-500 @break
-                                        @case('sakit') bg-orange-500 @break
-                                        @case('alpha') bg-red-500 @break
-                                        @default bg-slate-500
-                                    @endswitch"></span>
-                                {{ $statusEnum->label() }}
-                            </span>
-                        @else
-                            <span class="text-slate-400">{{ $absensi->status }}</span>
-                        @endif
+                        <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                            <span class="h-1.5 w-1.5 rounded-full {{ $badge['dot_color'] }}"></span>
+                            {{ $badge['label'] }}
+                        </span>
                     </div>
                 </div>
                 <div class="bg-white px-6 py-4">

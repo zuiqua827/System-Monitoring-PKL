@@ -45,16 +45,13 @@
                     <div class="bg-white p-5">
                         <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Status</p>
                         @php
-                            $statusEnum = AbsensiStatus::tryFrom($absensi->status);
+                            $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
                         @endphp
                         <p class="mt-1 text-sm font-semibold">
-                            @if($statusEnum)
-                                <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $statusEnum->color() === 'emerald' ? 'bg-emerald-100 text-emerald-800' : ($statusEnum->color() === 'amber' ? 'bg-amber-100 text-amber-800' : ($statusEnum->color() === 'blue' ? 'bg-blue-100 text-blue-800' : ($statusEnum->color() === 'orange' ? 'bg-orange-100 text-orange-800' : ($statusEnum->color() === 'red' ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-800')))) }}">
-                                    {{ $statusEnum->label() }}
-                                </span>
-                            @else
-                                <span class="text-slate-400">{{ $absensi->status }}</span>
-                            @endif
+                            <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                <span class="h-1.5 w-1.5 rounded-full {{ $badge['dot_color'] }}"></span>
+                                {{ $badge['label'] }}
+                            </span>
                             @if($absensi->trashed())
                                 <span class="ml-1 inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">Dihapus</span>
                             @endif

@@ -162,15 +162,26 @@ interface AbsensiServiceInterface
     public function getRekapAbsensiData(int $penempatanPklId): array;
 
     /**
-     * Get separated check-in and check-out status details for an attendance record.
+     * Resolve the canonical status label and badge colors for an attendance record
+     * so list, dashboard, and detail pages always match identically.
+     *
+     * @return array{label: string, badge_color: string, dot_color: string}
+     */
+    public function resolveAttendanceBadge(?Absensi $absensi, ?\App\Models\Dudi $dudi = null): array;
+
+    /**
+     * Get separated check-in, check-out, overall, and schedule details for an attendance record.
      *
      * @param Absensi|null $absensi
      * @param \App\Models\Dudi|null $dudi
      * @return array{
-     *     check_in: array{time: string|null, status: string, badge_color: string, is_valid: bool},
-     *     check_out: array{time: string|null, status: string, badge_color: string, is_valid: bool}
+     *     overall: array{label: string, badge_color: string, dot_color: string},
+     *     check_in: array{time: string|null, status: string, badge_color: string, dot_color: string, is_valid: bool},
+     *     check_out: array{time: string|null, status: string, badge_color: string, dot_color: string, is_valid: bool},
+     *     schedule: array{shift_name: string|null, jam_masuk: string, batas_terlambat: string, jam_pulang: string, timezone: string}
      * }
      */
+    public function getPresensiStatusDetails(?Absensi $absensi, ?\App\Models\Dudi $dudi = null): array;
     /**
      * Get list of operational / required PKL dates for a placement within an optional date range.
      *

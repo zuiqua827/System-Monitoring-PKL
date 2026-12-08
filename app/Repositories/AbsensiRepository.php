@@ -114,6 +114,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         // 1. Prioritize an open active session (checked in, not yet checked out) from today or yesterday (overnight shift)
         /** @var Absensi|null $openSession */
         $openSession = $this->newQuery()
+            ->with(['shift'])
             ->where('penempatan_pkl_id', $penempatanPklId)
             ->where(function ($q) use ($today, $yesterday): void {
                 $q->whereDate('tanggal', $today)
@@ -132,6 +133,7 @@ class AbsensiRepository extends EloquentRepository implements AbsensiRepositoryI
         // 2. Otherwise return today's record (e.g. already checked out, or izin/sakit/alpha)
         /** @var Absensi|null $absensi */
         $absensi = $this->newQuery()
+            ->with(['shift'])
             ->where('penempatan_pkl_id', $penempatanPklId)
             ->whereDate('tanggal', $today)
             ->first();

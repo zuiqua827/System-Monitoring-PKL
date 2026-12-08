@@ -104,23 +104,12 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
-                                        $sEnum = AbsensiStatus::tryFrom($absensi->status);
-                                        $statusColors = [
-                                            'hadir' => 'bg-emerald-100 text-emerald-800',
-                                            'terlambat' => 'bg-amber-100 text-amber-800',
-                                            'izin' => 'bg-blue-100 text-blue-800',
-                                            'sakit' => 'bg-orange-100 text-orange-800',
-                                            'alpha' => 'bg-red-100 text-red-800',
-                                        ];
-                                        $colorClass = $statusColors[$absensi->status] ?? 'bg-slate-100 text-slate-800';
+                                        $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
                                     @endphp
-                                    @if($sEnum)
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $colorClass }}">
-                                            {{ $sEnum->label() }}
-                                        </span>
-                                    @else
-                                        <span class="text-slate-400">{{ $absensi->status }}</span>
-                                    @endif
+                                    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                        <span class="h-1.5 w-1.5 rounded-full {{ $badge['dot_color'] }}"></span>
+                                        {{ $badge['label'] }}
+                                    </span>
                                 </td>
                                 <td class="px-4 py-3.5">
                                     <div class="flex items-center justify-center gap-1">

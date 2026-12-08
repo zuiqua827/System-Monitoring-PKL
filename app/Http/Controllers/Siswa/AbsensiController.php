@@ -254,10 +254,16 @@ class AbsensiController extends Controller
             'penempatanPKL.guru',
             'penempatanPKL.dudi',
             'penempatanPKL.periodePKL',
+            'penempatanPKL.shift',
             'shift',
         ]);
 
-        return view('siswa.absensi.show', compact('absensi'));
+        $statusDetails = $this->absensiService->getPresensiStatusDetails(
+            $absensi,
+            $absensi->penempatanPKL?->dudi
+        );
+
+        return view('siswa.absensi.show', compact('absensi', 'statusDetails'));
     }
 
     public function resubmit(CheckInRequest $request, int $id): RedirectResponse

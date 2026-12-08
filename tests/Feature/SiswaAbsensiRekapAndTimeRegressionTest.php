@@ -237,4 +237,64 @@ class SiswaAbsensiRekapAndTimeRegressionTest extends TestCase
         $this->assertSame('Tepat Waktu', $details['check_out']['status']);
         $this->assertSame('16:05', $details['check_out']['time']);
     }
+
+    public function test_detail_and_list_status_always_match_even_after_dudi_schedule_change(): void
+    {
+        // DUDI schedule at check-in time: jam_masuk 08:00, batas_terlambat 08:15
+        Carbon::setTestNow('2026-12-08 08:10:00');
+        $absensi = Absensi::create([
+            'penempatan_pkl_id' => $this->penempatan->id,
+            'tanggal' => '2026-12-08',
+            'jam_masuk' => '08:10:00',
+            'jam_keluar' => '15:30:00', // Earlier than 16:00 -> Check-out status is Pulang Sebelum Waktu
+            'status' => 'hadir',
+            'status_validasi' => ValidasiStatus::MENUNGGU_VALIDASI->value,
+        ]);
+
+        // Admin/DUDI later tightens schedule to jam_masuk 07:30, batas_terlambat 07:45
+        $this->dudi->update([
+            'jam_masuk' => '07:30:00',
+            'batas_terlambat' => '07:45:00',
+        ]);
+
+        // Both list/index ("Status Hari Ini" & "Riwayat Presensi") AND detail view MUST agree: 'Tepat Waktu'
+        $indexResponse = $this->actingAs($this->siswaUser)->get(route('siswa.absensi.index'));
+        $indexResponse->assertOk();
+        $indexResponse->assertSee('Tepat Waktu');
+
+        $showResponse = $this->actingAs($this->siswaUser)->get(route('siswa.absensi.show', $absensi->id));
+        $showResponse->assertOk();
+        $showResponse->assertSee('Tepat Waktu');
+        $showResponse->assertSee('Pulang Sebelum Waktu');
+        $showResponse->assertViewHas('statusDetails', function (array $details): bool {
+            return $details['overall']['label'] === 'Tepat Waktu'
+                && $details['check_in']['status'] === 'Tepat Waktu'
+                && $details['check_out']['status'] === 'Pulang Sebelum Waktu';
+        });
+        // Check-in overall badge matches list badge exactly (not overwritten to Terlambat)
+        $this->assertSame('Tepat Waktu', $absensi->fresh()->getResolvedStatusBadge()['label']);
+    }
+
+    public function test_stale_dudi_batas_terlambat_earlier_than_jam_masuk_uses_tolerance_safely(): void
+    {
+        // Migration default left batas_terlambat = 08:15:00 while DUDI configured jam_masuk = 10:00:00 (toleransi 15m)
+        $this->dudi->update([
+            'jam_masuk' => '10:00:00',
+            'toleransi_keterlambatan' => 15,
+            'batas_terlambat' => '08:15:00',
+        ]);
+
+        $this->assertSame('10:15:00', $this->dudi->fresh()->getEffectiveBatasTerlambat());
+
+        $service = app(AbsensiServiceInterface::class);
+        [$status, $ket] = $service->determineCheckInStatus(
+            Carbon::parse('2026-12-08 10:10:00', 'Asia/Jakarta'),
+            $this->dudi->jam_masuk,
+            $this->dudi->fresh()->getEffectiveBatasTerlambat(),
+            $this->dudi->fresh()->getEffectiveBatasSangatTerlambat(),
+        );
+
+        $this->assertSame('hadir', $status);
+        $this->assertNull($ket);
+    }
 }

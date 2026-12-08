@@ -392,11 +392,12 @@
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $absensi->jam_keluar ? $absensi->jam_keluar->format('H:i') : '-' }}</td>
                                 <td class="px-4 py-3.5">
                                     @php
-                                        $badge = AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
+                                        $badge = $absensi->getResolvedStatusBadge($penempatanAktif?->dudi);
                                         $validasiEnum = StatusValidasi::tryFrom((string) ($absensi->status_validasi ?? ''));
                                     @endphp
                                     <div class="flex flex-col items-start gap-1">
-                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold {{ $badge['badge_color'] }}">
+                                            <span class="h-1.5 w-1.5 rounded-full {{ $badge['dot_color'] }}"></span>
                                             {{ $badge['label'] }}
                                         </span>
                                         @if($validasiEnum && in_array($absensi->status, ['hadir', 'terlambat'], true))

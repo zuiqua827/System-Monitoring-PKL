@@ -119,13 +119,13 @@
                                     <p class="mt-1 text-xs font-medium text-blue-600">{{ $item->siswa->kelas->nama ?? '-' }} - {{ $item->siswa->kelas->jurusan->singkatan ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
-                                    <p class="font-semibold">{{ $item->dudi->nama_perusahaan ?? '-' }}</p>
+                                    <p class="font-semibold">{{ $item->dudi?->nama_perusahaan ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
-                                    <p class="font-semibold">{{ $item->guru->nama ?? '-' }}</p>
+                                    <p class="font-semibold">{{ $item->guru?->nama ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-500">
-                                    <p>{{ $item->periodePkl->nama ?? '-' }}</p>
+                                    <p>{{ $item->periodePKL?->nama ?? '-' }}</p>
                                     <p class="text-xs">{{ $item->tanggal_mulai?->format('d M Y') ?? '-' }} - {{ $item->tanggal_selesai?->format('d M Y') ?? '-' }}</p>
                                 </td>
                                 <td class="whitespace-nowrap px-6 py-4 text-sm">

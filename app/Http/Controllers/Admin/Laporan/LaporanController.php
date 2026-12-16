@@ -30,7 +30,7 @@ class LaporanController extends Controller
 
     public function siswa(Request $request): View
     {
-        $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id', 'status', 'per_page']);
+        $filters = $request->only(['search', 'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id', 'status', 'per_page']);
         
         $penempatanPkls = $this->laporanService->getAdminSummary($filters);
         
@@ -96,7 +96,7 @@ class LaporanController extends Controller
 
     public function exportSiswaExcel(Request $request)
     {
-        $filters = $request->only(['periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id', 'status']);
+        $filters = $request->only(['search', 'periode_id', 'jurusan_id', 'kelas_id', 'guru_id', 'dudi_id', 'status']);
         $query = $this->laporanService->getAdminSiswaExportQuery($filters);
         
         if ($query->count() === 0) {

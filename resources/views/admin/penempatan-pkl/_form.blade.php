@@ -143,27 +143,82 @@
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="bg-white p-5" x-data="{ dudiSearch: '' }">
-                    <label for="dudi_id" class="block text-sm font-semibold text-slate-700">
+                @php
+                    $dudiOptions = \App\Models\Dudi::orderBy('nama_perusahaan')->get()->map(fn ($d) => [
+                        'id' => (string) $d->id,
+                        'label' => $d->nama_perusahaan . ($d->is_shift ? ' (Shift)' : ''),
+                        'search' => strtolower($d->nama_perusahaan . ' ' . ($d->bidang_usaha ?? '')),
+                    ])->values();
+                    $selectedDudiId = (string) old('dudi_id', $penempatanPkl->dudi_id ?? '');
+                @endphp
+                <div class="bg-white p-5 relative"
+                     x-data="{
+                        open: false,
+                        search: '',
+                        selectedId: @js($selectedDudiId),
+                        options: @js($dudiOptions),
+                        get selectedLabel() {
+                            const found = this.options.find(o => o.id === this.selectedId);
+                            return found ? found.label : '';
+                        },
+                        get filtered() {
+                            const q = this.search.trim().toLowerCase();
+                            return q ? this.options.filter(o => o.search.includes(q)) : this.options;
+                        },
+                        choose(opt) {
+                            this.selectedId = opt.id;
+                            this.open = false;
+                            this.search = '';
+                            this.$nextTick(() => {
+                                const el = document.getElementById('dudi_id');
+                                if (el) el.dispatchEvent(new Event('change'));
+                            });
+                        }
+                     }"
+                     @click.outside="open = false">
+                    <label for="dudi_search_btn" class="block text-sm font-semibold text-slate-700">
                         Perusahaan/DUDI <span class="text-red-500">*</span>
                     </label>
-                    <input type="search"
-                           x-model="dudiSearch"
-                           placeholder="Cari nama DUDI..."
-                           aria-label="Cari nama DUDI"
-                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200">
-                    <select id="dudi_id" name="dudi_id" required
-                            class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
-                        <option value="">-- Pilih DUDI --</option>
-                        @foreach(\App\Models\Dudi::with('activeShifts')->orderBy('nama_perusahaan')->get() as $dudi)
-                            <option value="{{ $dudi->id }}"
-                                    data-search="{{ strtolower($dudi->nama_perusahaan . ' ' . ($dudi->bidang_usaha ?? '')) }}"
-                                    x-show="!dudiSearch || $el.dataset.search.includes(dudiSearch.toLowerCase()) || $el.selected"
-                                    {{ old('dudi_id', $penempatanPkl->dudi_id ?? '') == $dudi->id ? 'selected' : '' }}>
-                                {{ $dudi->nama_perusahaan }} {{ $dudi->is_shift ? '(Shift)' : '' }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <input type="hidden" id="dudi_id" name="dudi_id" :value="selectedId" required>
+
+                    <button type="button"
+                            id="dudi_search_btn"
+                            @click="open = !open; if (open) $nextTick(() => $refs.dudiSearchInput.focus())"
+                            class="mt-1.5 flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-left text-sm shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <span x-text="selectedLabel || '-- Pilih DUDI --'" :class="selectedLabel ? 'text-slate-900 font-medium' : 'text-slate-400'"></span>
+                        <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+
+                    <div x-show="open" x-cloak x-transition
+                         class="absolute left-5 right-5 z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                        <div class="border-b border-slate-100 p-2">
+                            <input type="search"
+                                   x-ref="dudiSearchInput"
+                                   x-model="search"
+                                   placeholder="Cari nama DUDI..."
+                                   aria-label="Cari nama DUDI"
+                                   class="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none">
+                        </div>
+                        <ul class="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                            <template x-for="opt in filtered" :key="opt.id">
+                                <li>
+                                    <button type="button"
+                                            @click="choose(opt)"
+                                            class="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition hover:bg-blue-50"
+                                            :class="opt.id === selectedId ? 'bg-blue-50 font-semibold text-blue-700' : 'text-slate-700'">
+                                        <span x-text="opt.label"></span>
+                                        <span x-show="opt.id === selectedId" class="text-xs text-blue-600">✓</span>
+                                    </button>
+                                </li>
+                            </template>
+                            <li x-show="filtered.length === 0" class="px-4 py-3 text-center text-xs text-slate-500">
+                                DUDI tidak ditemukan.
+                            </li>
+                        </ul>
+                    </div>
+
                     @error('dudi_id')
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
@@ -186,27 +241,78 @@
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="bg-white p-5" x-data="{ guruSearch: '' }">
-                    <label for="guru_id" class="block text-sm font-semibold text-slate-700">
+                @php
+                    $guruOptions = \App\Models\Guru::orderBy('nama')->get()->map(fn ($g) => [
+                        'id' => (string) $g->id,
+                        'label' => $g->nama . ($g->nip ? ' (' . $g->nip . ')' : ''),
+                        'search' => strtolower($g->nama . ' ' . ($g->nip ?? '')),
+                    ])->values();
+                    $selectedGuruId = (string) old('guru_id', $penempatanPkl->guru_id ?? '');
+                @endphp
+                <div class="bg-white p-5 relative"
+                     x-data="{
+                        open: false,
+                        search: '',
+                        selectedId: @js($selectedGuruId),
+                        options: @js($guruOptions),
+                        get selectedLabel() {
+                            const found = this.options.find(o => o.id === this.selectedId);
+                            return found ? found.label : '';
+                        },
+                        get filtered() {
+                            const q = this.search.trim().toLowerCase();
+                            return q ? this.options.filter(o => o.search.includes(q)) : this.options;
+                        },
+                        choose(opt) {
+                            this.selectedId = opt.id;
+                            this.open = false;
+                            this.search = '';
+                        }
+                     }"
+                     @click.outside="open = false">
+                    <label for="guru_search_btn" class="block text-sm font-semibold text-slate-700">
                         Guru Pembimbing <span class="text-red-500">*</span>
                     </label>
-                    <input type="search"
-                           x-model="guruSearch"
-                           placeholder="Cari nama atau NIP guru..."
-                           aria-label="Cari nama atau NIP guru"
-                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200">
-                    <select id="guru_id" name="guru_id" required
-                            class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
-                        <option value="">-- Pilih Guru --</option>
-                        @foreach(\App\Models\Guru::orderBy('nama')->get() as $guru)
-                            <option value="{{ $guru->id }}"
-                                    data-search="{{ strtolower($guru->nama . ' ' . ($guru->nip ?? '')) }}"
-                                    x-show="!guruSearch || $el.dataset.search.includes(guruSearch.toLowerCase()) || $el.selected"
-                                    {{ old('guru_id', $penempatanPkl->guru_id ?? '') == $guru->id ? 'selected' : '' }}>
-                                {{ $guru->nama }} {{ $guru->nip ? '('.$guru->nip.')' : '' }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <input type="hidden" id="guru_id" name="guru_id" :value="selectedId" required>
+
+                    <button type="button"
+                            id="guru_search_btn"
+                            @click="open = !open; if (open) $nextTick(() => $refs.guruSearchInput.focus())"
+                            class="mt-1.5 flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-left text-sm shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+                        <span x-text="selectedLabel || '-- Pilih Guru --'" :class="selectedLabel ? 'text-slate-900 font-medium' : 'text-slate-400'"></span>
+                        <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                        </svg>
+                    </button>
+
+                    <div x-show="open" x-cloak x-transition
+                         class="absolute left-5 right-5 z-30 mt-1.5 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                        <div class="border-b border-slate-100 p-2">
+                            <input type="search"
+                                   x-ref="guruSearchInput"
+                                   x-model="search"
+                                   placeholder="Cari nama atau NIP guru..."
+                                   aria-label="Cari nama atau NIP guru"
+                                   class="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none">
+                        </div>
+                        <ul class="max-h-56 overflow-y-auto divide-y divide-slate-100">
+                            <template x-for="opt in filtered" :key="opt.id">
+                                <li>
+                                    <button type="button"
+                                            @click="choose(opt)"
+                                            class="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm transition hover:bg-blue-50"
+                                            :class="opt.id === selectedId ? 'bg-blue-50 font-semibold text-blue-700' : 'text-slate-700'">
+                                        <span x-text="opt.label"></span>
+                                        <span x-show="opt.id === selectedId" class="text-xs text-blue-600">✓</span>
+                                    </button>
+                                </li>
+                            </template>
+                            <li x-show="filtered.length === 0" class="px-4 py-3 text-center text-xs text-slate-500">
+                                Guru tidak ditemukan.
+                            </li>
+                        </ul>
+                    </div>
+
                     @error('guru_id')
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror

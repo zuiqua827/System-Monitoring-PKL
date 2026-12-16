@@ -28,12 +28,23 @@
                 <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Penilaian Siswa</h1>
                 <p class="mt-2 text-sm text-slate-500">Kelola penilaian akhir siswa PKL di perusahaan Anda</p>
             </div>
-            <a href="{{ route('dudi.penilaian.create') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                </svg>
-                Buat Penilaian
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('dudi.penilaian.recalculate') }}"
+                      data-confirm="Hitung ulang nilai kehadiran dan nilai akhir siswa PKL berdasarkan data absensi & jadwal terbaru?"
+                      data-confirm-title="Hitung Ulang Nilai"
+                      data-confirm-btn="Ya, Hitung Ulang">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                        Hitung Ulang Nilai
+                    </button>
+                </form>
+                <a href="{{ route('dudi.penilaian.create') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    Buat Penilaian
+                </a>
+            </div>
         </div>
 
         {{-- Filters --}}

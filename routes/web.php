@@ -194,6 +194,7 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
         ->withTrashed();
 
     // Master Penilaian PKL
+    Route::post('penilaian/recalculate', [AdminPenilaianController::class, 'recalculate'])->name('penilaian.recalculate');
     Route::resource('penilaian', AdminPenilaianController::class);
     Route::post('penilaian/{penilaian}/restore', [AdminPenilaianController::class, 'restore'])->name('penilaian.restore')->withTrashed();
     Route::delete('penilaian/{penilaian}/force-delete', [AdminPenilaianController::class, 'forceDelete'])->name('penilaian.force-delete')->withTrashed();
@@ -244,6 +245,7 @@ Route::middleware(['auth', 'verified', 'role:Guru'])->prefix('guru')->name('guru
 
     // Penilaian Siswa Bimbingan
     Route::get('/penilaian', [GuruPenilaianController::class, 'index'])->name('penilaian.index');
+    Route::post('/penilaian/recalculate', [GuruPenilaianController::class, 'recalculate'])->name('penilaian.recalculate');
     Route::get('/penilaian/{penilaian}/pdf', [GuruPenilaianController::class, 'downloadPdf'])->name('penilaian.pdf');
     Route::get('/penilaian/{penilaian}/print', [GuruPenilaianController::class, 'printPdf'])->name('penilaian.print');
     Route::get('/penilaian/{id}', [GuruPenilaianController::class, 'show'])->name('penilaian.show');
@@ -302,6 +304,7 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     Route::post('/ketidakhadiran/{id}/process', [\App\Http\Controllers\Dudi\PengajuanKetidakhadiranController::class, 'process'])->name('ketidakhadiran.process');
 
     Route::get('/penilaian', [\App\Http\Controllers\Dudi\PenilaianController::class, 'index'])->name('penilaian.index');
+    Route::post('/penilaian/recalculate', [\App\Http\Controllers\Dudi\PenilaianController::class, 'recalculate'])->name('penilaian.recalculate');
     Route::get('/penilaian/create', [\App\Http\Controllers\Dudi\PenilaianController::class, 'create'])->name('penilaian.create');
     Route::post('/penilaian', [\App\Http\Controllers\Dudi\PenilaianController::class, 'store'])->name('penilaian.store');
     Route::get('/penilaian/{id}', [\App\Http\Controllers\Dudi\PenilaianController::class, 'show'])->name('penilaian.show');

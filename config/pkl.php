@@ -91,6 +91,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Pengaturan Penilaian & Tanggal Efektif Keterlambatan
+    |--------------------------------------------------------------------------
+    */
+    'penilaian' => [
+        // Tanggal mulai berlakunya penalti keterlambatan (YYYY-MM-DD); sebelum tanggal ini diputihkan
+        'effective_lateness_date' => env('PKL_EFFECTIVE_LATENESS_DATE', '2026-12-14'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Pengaturan Notifikasi (In-App, Email, & WhatsApp Gateway)
     |--------------------------------------------------------------------------
     */

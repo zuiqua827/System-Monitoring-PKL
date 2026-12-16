@@ -148,4 +148,14 @@ interface PenilaianServiceInterface
      * @param int|float|string|null $nilaiOrPredikat Score (0-100) or predicate ('A+', 'A', 'B', 'C', 'D')
      */
     public static function getDeskripsiAspek(string $aspek, int|float|string|null $nilaiOrPredikat): string;
+
+    /**
+     * Recalculate attendance-derived score, final score, and predicate for one penilaian.
+     */
+    public function recalculate(Penilaian $penilaian): Penilaian;
+
+    /**
+     * Recalculate penilaian scores across non-canceled placements for an optional DUDI or Guru scope.
+     */
+    public function recalculateForScope(?int $dudiId = null, ?int $guruId = null): int;
 }

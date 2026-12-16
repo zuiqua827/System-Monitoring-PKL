@@ -182,4 +182,18 @@ class PenilaianController extends Controller
                 ->with('error', 'Gagal menghapus permanen penilaian.');
         }
     }
+
+    /**
+     * Recalculate all non-canceled penilaian attendance and final scores.
+     */
+    public function recalculate(): RedirectResponse
+    {
+        $this->authorize('viewAny', Penilaian::class);
+
+        $count = $this->penilaianService->recalculateForScope();
+
+        return redirect()
+            ->route('admin.penilaian.index')
+            ->with('success', "Berhasil menghitung ulang {$count} data penilaian.");
+    }
 }

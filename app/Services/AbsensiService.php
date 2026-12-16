@@ -277,12 +277,20 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $activeShift = $this->resolveActiveShift($penempatan, $data);
         $schedule = $this->resolveScheduleTimes($dudi, $activeShift, $waktuPresensi);
 
-        [$status, $keterangan] = $this->determineCheckInStatus(
-            $waktuPresensi,
-            $schedule['jam_masuk'],
-            $schedule['batas_terlambat'],
-            $schedule['batas_sangat_terlambat'],
-        );
+        $effectiveDate = $penempatan->periodePKL?->getEffectiveLatenessDate()
+            ?? (string) config('pkl.penilaian.effective_lateness_date', '2026-12-14');
+
+        if ($todayDate >= $effectiveDate && ! ($schedule['is_configured'] ?? true)) {
+            $status = AbsensiStatus::HADIR->value;
+            $keterangan = 'Jadwal operasional DUDI belum diatur (otomatis Tepat Waktu)';
+        } else {
+            [$status, $keterangan] = $this->determineCheckInStatus(
+                $waktuPresensi,
+                $schedule['jam_masuk'],
+                $schedule['batas_terlambat'],
+                $schedule['batas_sangat_terlambat'],
+            );
+        }
 
         $fotoPath = null;
         $userAgent = request()->userAgent();
@@ -1046,6 +1054,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'batas_sangat_terlambat' => $shift->getEffectiveBatasSangatTerlambat(),
                 'is_overnight' => (bool) $shift->is_overnight,
                 'shift_name' => $shift->nama_shift,
+                'is_configured' => true,
             ];
         }
 
@@ -1059,6 +1068,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'batas_sangat_terlambat' => $effective['batas_sangat_terlambat'],
                 'is_overnight' => false,
                 'shift_name' => null,
+                'is_configured' => $effective['is_configured'],
             ];
         }
 
@@ -1069,6 +1079,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             'batas_sangat_terlambat' => '09:00:00',
             'is_overnight' => false,
             'shift_name' => null,
+            'is_configured' => false,
         ];
     }
 

@@ -21,9 +21,20 @@
                 <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Penilaian Siswa Bimbingan</h1>
                 <p class="mt-2 text-sm text-slate-500">Pantau status penilaian dari pembimbing DUDI dan cetak rapor PKL siswa bimbingan Anda</p>
             </div>
-            <a href="{{ route('guru.laporan.penilaian') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-card-sm transition hover:bg-slate-50">
-                Buka Laporan Hasil Penilaian
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('guru.penilaian.recalculate') }}"
+                      data-confirm="Hitung ulang nilai kehadiran dan nilai akhir siswa bimbingan berdasarkan data absensi terbaru?"
+                      data-confirm-title="Hitung Ulang Nilai"
+                      data-confirm-btn="Ya, Hitung Ulang">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-card-sm transition hover:bg-slate-50">
+                        Hitung Ulang Nilai
+                    </button>
+                </form>
+                <a href="{{ route('guru.laporan.penilaian') }}" class="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-card-sm transition hover:bg-slate-50">
+                    Buka Laporan Hasil Penilaian
+                </a>
+            </div>
         </div>
 
         {{-- Summary Cards --}}

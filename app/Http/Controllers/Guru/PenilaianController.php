@@ -177,4 +177,21 @@ class PenilaianController extends Controller
             'nilai_kehadiran' => $score,
         ]);
     }
+
+    /**
+     * Recalculate penilaian attendance & final scores for Guru's students.
+     */
+    public function recalculate(): \Illuminate\Http\RedirectResponse
+    {
+        $guru = Auth::user()?->guru;
+        if ($guru === null) {
+            abort(403, 'Data guru tidak ditemukan.');
+        }
+
+        $count = $this->penilaianService->recalculateForScope(guruId: $guru->id);
+
+        return redirect()
+            ->route('guru.penilaian.index')
+            ->with('success', "Berhasil menghitung ulang {$count} penilaian siswa bimbingan.");
+    }
 }

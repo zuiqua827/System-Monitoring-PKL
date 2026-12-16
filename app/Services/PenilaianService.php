@@ -300,6 +300,24 @@ class PenilaianService extends Service implements PenilaianServiceInterface
     /**
      * {@inheritDoc}
      */
+    public const ASPECT_WEIGHTS = [
+        'kehadiran' => 4,
+        'kerjasama' => 2,
+        'komunikasi' => 2,
+        'problem_solving' => 2,
+        'teknis' => 2,
+        'inisiatif' => 2,
+    ];
+
+    public const ATTENDANCE_STATUS_WEIGHTS = [
+        'hadir' => 1.00,
+        'terlambat' => 0.90,
+        'sangat_terlambat' => 0.75,
+        'sakit' => 0.85,
+        'izin' => 0.70,
+        'alpha' => 0.00,
+    ];
+
     public function calculateNilaiAkhir(
         ?int $kehadiran,
         ?int $kerjasama,
@@ -312,15 +330,18 @@ class PenilaianService extends Service implements PenilaianServiceInterface
             return null;
         }
 
-        $totalBobot = 14;
-        
+        $totalBobot = array_sum(self::ASPECT_WEIGHTS);
+        if ($totalBobot <= 0) {
+            return null;
+        }
+
         $nilai = (
-            ($kehadiran * 4) +
-            ($kerjasama * 2) +
-            ($komunikasi * 2) +
-            ($problemSolving * 2) +
-            ($teknis * 2) +
-            ($inisiatif * 2)
+            ($kehadiran * self::ASPECT_WEIGHTS['kehadiran']) +
+            ($kerjasama * self::ASPECT_WEIGHTS['kerjasama']) +
+            ($komunikasi * self::ASPECT_WEIGHTS['komunikasi']) +
+            ($problemSolving * self::ASPECT_WEIGHTS['problem_solving']) +
+            ($teknis * self::ASPECT_WEIGHTS['teknis']) +
+            ($inisiatif * self::ASPECT_WEIGHTS['inisiatif'])
         ) / $totalBobot;
 
         return round($nilai, 2);
@@ -496,21 +517,78 @@ class PenilaianService extends Service implements PenilaianServiceInterface
      */
     public function calculateKehadiranScore(int $penempatanPklId): int
     {
-
         $rekap = $this->getRekapAbsensiData($penempatanPklId);
-        if ($rekap['total_hari'] <= 0) {
+        if (($rekap['total_hari'] ?? 0) <= 0) {
             return 0;
         }
 
-        $points = ($rekap['hadir'] * 1.0)
-            + ($rekap['terlambat'] * 0.90)
-            + ($rekap['sangat_terlambat'] * 0.75)
-            + ($rekap['sakit'] * 0.85)
-            + ($rekap['izin'] * 0.70)
-            + ($rekap['alpha'] * 0.0);
+        $points = ($rekap['hadir'] * self::ATTENDANCE_STATUS_WEIGHTS['hadir'])
+            + ($rekap['terlambat'] * self::ATTENDANCE_STATUS_WEIGHTS['terlambat'])
+            + ($rekap['sangat_terlambat'] * self::ATTENDANCE_STATUS_WEIGHTS['sangat_terlambat'])
+            + ($rekap['sakit'] * self::ATTENDANCE_STATUS_WEIGHTS['sakit'])
+            + ($rekap['izin'] * self::ATTENDANCE_STATUS_WEIGHTS['izin'])
+            + ($rekap['alpha'] * self::ATTENDANCE_STATUS_WEIGHTS['alpha']);
 
         $score = ($points / $rekap['total_hari']) * 100;
 
         return (int) min(100, max(0, round($score)));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function recalculate(Penilaian $penilaian): Penilaian
+    {
+        /** @var Penilaian $updated */
+        $updated = $this->transaction(function () use ($penilaian): Model {
+            $penempatanId = (int) $penilaian->penempatan_pkl_id;
+            $nilaiKehadiran = $this->calculateKehadiranScore($penempatanId);
+
+            $nilaiAkhir = $this->calculateNilaiAkhir(
+                kehadiran: $nilaiKehadiran,
+                kerjasama: $penilaian->nilai_kerjasama,
+                komunikasi: $penilaian->nilai_komunikasi,
+                problemSolving: $penilaian->nilai_problem_solving,
+                teknis: $penilaian->nilai_teknis,
+                inisiatif: $penilaian->nilai_inisiatif,
+            );
+
+            $predikat = $this->calculatePredikat($nilaiAkhir);
+
+            return $this->penilaianRepository->update($penilaian, [
+                'nilai_kehadiran' => $nilaiKehadiran,
+                'nilai_akhir' => $nilaiAkhir,
+                'predikat' => $predikat,
+            ]);
+        });
+
+        return $updated;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function recalculateForScope(?int $dudiId = null, ?int $guruId = null): int
+    {
+        $query = Penilaian::query()
+            ->whereHas('penempatanPKL', function ($q) use ($dudiId, $guruId): void {
+                $q->where('status', '!=', 'dibatalkan');
+                if ($dudiId !== null) {
+                    $q->where('dudi_id', $dudiId);
+                }
+                if ($guruId !== null) {
+                    $q->where('guru_id', $guruId);
+                }
+            });
+
+        $count = 0;
+        $query->chunkById(100, function ($records) use (&$count): void {
+            foreach ($records as $penilaian) {
+                $this->recalculate($penilaian);
+                $count++;
+            }
+        });
+
+        return $count;
     }
 }

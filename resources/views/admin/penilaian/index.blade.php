@@ -18,14 +18,25 @@
                 <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Penilaian PKL</h1>
                 <p class="mt-2 text-sm text-slate-500">Kelola penilaian PKL siswa</p>
             </div>
-            @can('create', App\Models\Penilaian::class)
-                <a href="{{ route('admin.penilaian.create') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                    </svg>
-                    Tambah Penilaian
-                </a>
-            @endcan
+            <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('admin.penilaian.recalculate') }}"
+                      data-confirm="Hitung ulang nilai kehadiran dan nilai akhir seluruh penilaian berdasarkan data absensi/jadwal terbaru?"
+                      data-confirm-title="Hitung Ulang Nilai"
+                      data-confirm-btn="Ya, Hitung Ulang">
+                    @csrf
+                    <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                        Hitung Ulang Nilai
+                    </button>
+                </form>
+                @can('create', App\Models\Penilaian::class)
+                    <a href="{{ route('admin.penilaian.create') }}" class="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                        </svg>
+                        Tambah Penilaian
+                    </a>
+                @endcan
+            </div>
         </div>
 
         {{-- Search & Filters --}}

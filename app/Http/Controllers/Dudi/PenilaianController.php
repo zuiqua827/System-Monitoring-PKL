@@ -186,4 +186,21 @@ class PenilaianController extends Controller
                 ->with('error', 'Gagal finalisasi penilaian: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Recalculate penilaian attendance & final scores for this DUDI.
+     */
+    public function recalculate(): RedirectResponse
+    {
+        $dudi = Auth::user()?->getEffectiveDudi();
+        if ($dudi === null) {
+            abort(403, 'Data DUDI tidak ditemukan.');
+        }
+
+        $count = $this->penilaianService->recalculateForScope(dudiId: $dudi->id);
+
+        return redirect()
+            ->route('dudi.penilaian.index')
+            ->with('success', "Berhasil menghitung ulang {$count} penilaian siswa PKL.");
+    }
 }

@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property string $tahun_ajaran
  * @property Carbon $tanggal_mulai
  * @property Carbon $tanggal_selesai
+ * @property Carbon|null $tanggal_efektif_penilaian
  * @property string $status
  * @property string|null $keterangan
  * @property Carbon|null $created_at
@@ -39,6 +40,7 @@ class PeriodePKL extends Model
         'tahun_ajaran',
         'tanggal_mulai',
         'tanggal_selesai',
+        'tanggal_efektif_penilaian',
         'status',
         'keterangan',
     ];
@@ -56,8 +58,18 @@ class PeriodePKL extends Model
         return [
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
+            'tanggal_efektif_penilaian' => 'date',
             'deleted_at' => 'datetime',
         ];
+    }
+
+    public function getEffectiveLatenessDate(): string
+    {
+        if ($this->tanggal_efektif_penilaian !== null) {
+            return $this->tanggal_efektif_penilaian->format('Y-m-d');
+        }
+
+        return (string) config('pkl.penilaian.effective_lateness_date', '2026-12-14');
     }
 
     /** @return HasMany<PenempatanPKL, $this> */

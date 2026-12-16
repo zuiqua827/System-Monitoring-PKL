@@ -138,7 +138,7 @@
                     </div>
 
                     {{-- Pilih jenis Presensi sebelum membuka kamera --}}
-                    @if(!($isNonAttendanceToday ?? false) && !($isApprovedLockedCheckOut ?? false) && ($todayAbsensi === null || ($sudahCheckIn && !$sudahCheckOut)))
+                    @if(!($isNonAttendanceToday ?? false) && ($todayAbsensi === null || ($sudahCheckIn && !$sudahCheckOut)))
                         <div class="mt-6 border-t border-slate-100 pt-6">
                             <div id="presensi-type-selection" class="rounded-2xl bg-slate-50 p-5">
                                 <h4 class="text-sm font-bold text-slate-700">Pilih Jenis Presensi</h4>
@@ -309,16 +309,6 @@
                                     <p class="mt-1 text-xs text-slate-600">Keterangan: {{ $todayAbsensi->keterangan }}</p>
                                 @endif
                                 <p class="mt-1 text-xs text-slate-500">Check-in dan check-out tidak diperlukan untuk tanggal ini.</p>
-                            </div>
-                        </div>
-                    @elseif($isApprovedLockedCheckOut ?? false)
-                        <div class="mt-6 border-t border-slate-100 pt-6">
-                            <div class="rounded-2xl border border-blue-200 bg-blue-50 p-5 text-sm text-blue-900">
-                                <p class="font-bold">Presensi Check-In Sudah Divalidasi DUDI</p>
-                                <p class="mt-1 text-xs text-blue-800">
-                                    Catatan check-in Anda sudah berstatus <strong>Disetujui</strong> oleh pembimbing DUDI sehingga sesi hari ini telah terkunci. Hubungi pembimbing DUDI jika diperlukan penyesuaian Check-Out.
-                                </p>
-                                <a href="{{ route('siswa.absensi.show', $todayAbsensi->id) }}" class="mt-3 inline-flex items-center rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">Lihat Detail Presensi</a>
                             </div>
                         </div>
                     @elseif($sudahCheckIn && $sudahCheckOut)

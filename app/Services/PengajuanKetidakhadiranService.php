@@ -105,6 +105,17 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
             throw new RuntimeException('Anda sudah melakukan Check In pada tanggal tersebut, sehingga tidak dapat mengajukan ketidakhadiran.');
         }
 
+        $alreadyLeaveInAbsensi = Absensi::query()
+            ->where('penempatan_pkl_id', $penempatanId)
+            ->whereDate('tanggal', $tanggalStr)
+            ->whereIn('status', ['izin', 'sakit'])
+            ->where('status_validasi', '!=', StatusValidasi::DITOLAK->value)
+            ->exists();
+
+        if ($alreadyLeaveInAbsensi) {
+            throw new RuntimeException('Anda sudah tercatat Izin/Sakit pada tanggal tersebut.');
+        }
+
         $oldLampiranToDelete = null;
 
         /** @var PengajuanKetidakhadiran $pengajuan */

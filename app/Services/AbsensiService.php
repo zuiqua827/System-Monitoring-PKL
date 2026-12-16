@@ -229,13 +229,17 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             throw new \RuntimeException('Anda sudah melakukan Check In hari ini.');
         }
 
-        $hasApprovedLeaveToday = \App\Models\PengajuanKetidakhadiran::where('penempatan_pkl_id', $penempatanPklId)
+        $activeLeaveToday = \App\Models\PengajuanKetidakhadiran::where('penempatan_pkl_id', $penempatanPklId)
             ->whereDate('tanggal', $waktuPresensi->toDateString())
-            ->where('status', 'disetujui')
+            ->whereIn('status', ['disetujui', 'menunggu'])
             ->first();
 
-        if ($hasApprovedLeaveToday !== null) {
-            throw new \RuntimeException('Pengajuan ' . ucfirst((string) $hasApprovedLeaveToday->jenis) . ' Anda hari ini sudah disetujui sehingga tidak dapat melakukan Check In.');
+        if ($activeLeaveToday !== null) {
+            if ($activeLeaveToday->status === 'disetujui') {
+                throw new \RuntimeException('Pengajuan ' . ucfirst((string) $activeLeaveToday->jenis) . ' Anda hari ini sudah disetujui sehingga tidak dapat melakukan Check In.');
+            }
+
+            throw new \RuntimeException('Anda memiliki pengajuan ' . ucfirst((string) $activeLeaveToday->jenis) . ' yang sedang menunggu persetujuan pada tanggal ini. Batalkan pengajuan terlebih dahulu jika ingin melakukan Check In.');
         }
 
         $openSession = $this->absensiRepository->findTodayByPenempatan($penempatanPklId);
@@ -406,10 +410,6 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
                 if ($todayAbsensi->jam_keluar !== null || $todayAbsensi->lupa_checkout) {
                     throw new \RuntimeException('Anda sudah melakukan Check Out hari ini.');
-                }
-
-                if ($todayAbsensi->status_validasi === StatusValidasi::DISETUJUI->value) {
-                    throw new \RuntimeException('Kehadiran sudah disetujui oleh DUDI dan terkunci dari perubahan siswa.');
                 }
 
                 $enforceCheckoutRadius = (bool) config('pkl.absensi.enforce_checkout_radius', true);
@@ -1780,6 +1780,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'is_virtual' => false,
                     ];
                 } else {
+                    if ($isRejected && $pengajuan->has($dateStr)) {
+                        continue;
+                    }
                     $byDate[$dateStr] = [
                         'date' => $dateStr,
                         'status' => $isRejected ? 'ditolak' : 'menunggu_validasi',
@@ -1806,6 +1809,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                         'is_sangat_terlambat' => $isSangatTerlambat,
                     ];
                 } else {
+                    if ($isRejected && $pengajuan->has($dateStr)) {
+                        continue;
+                    }
                     $byDate[$dateStr] = [
                         'date' => $dateStr,
                         'status' => $isRejected ? 'ditolak' : 'menunggu_validasi',
@@ -2322,9 +2328,11 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
             $studentDateRecords = [];
 
-            // 1. Physical records (exclude stale alpha rows if an approved leave exists for that date)
+            // 1. Physical records (exclude stale alpha or rejected rows if an approved leave exists for that date)
             foreach ($pPhysical as $dStr => $ab) {
-                if (($ab->status === AbsensiStatus::ALPHA->value || strtolower((string) $ab->status) === 'alfa') && $pLeaves->has($dStr)) {
+                $isStaleAlpha = $ab->status === AbsensiStatus::ALPHA->value || strtolower((string) $ab->status) === 'alfa';
+                $isRejected = $ab->status_validasi === StatusValidasi::DITOLAK->value;
+                if (($isStaleAlpha || $isRejected) && $pLeaves->has($dStr)) {
                     continue;
                 }
                 $ab->setRelation('penempatanPKL', $penempatan);

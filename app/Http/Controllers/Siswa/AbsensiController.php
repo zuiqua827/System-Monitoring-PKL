@@ -84,11 +84,6 @@ class AbsensiController extends Controller
                 AbsensiStatus::ALPHA->value,
             ], true);
 
-        $isApprovedLockedCheckOut = $todayAbsensi !== null
-            && $sudahCheckIn
-            && !$sudahCheckOut
-            && $todayAbsensi->status_validasi === StatusValidasi::DISETUJUI->value;
-
         // Get paginated absensi history
         $absensis = $this->absensiService->getSiswaAbsensiPaginated($siswa->id, [
             'sort_by' => $request->query('sort', 'tanggal'),
@@ -116,7 +111,6 @@ class AbsensiController extends Controller
             'sudahCheckIn',
             'sudahCheckOut',
             'isNonAttendanceToday',
-            'isApprovedLockedCheckOut',
             'rekapPresensi',
             'statusDetails'
         ));

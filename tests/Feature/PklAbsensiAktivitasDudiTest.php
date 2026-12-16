@@ -603,7 +603,7 @@ class PklAbsensiAktivitasDudiTest extends TestCase
         $absensiA->refresh();
         $this->assertSame('disetujui', $absensiA->status_validasi);
 
-        // Approved absensi is locked from student check-out modification
+        // Approved absensi does NOT block student from completing Check-Out
         $this->actingAs($this->siswaPplgUser)
             ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
             ->post(route('siswa.absensi.check-out'), [
@@ -611,7 +611,11 @@ class PklAbsensiAktivitasDudiTest extends TestCase
                 'latitude' => -6.20000000,
                 'longitude' => 106.81666600,
             ])
-            ->assertSessionHas('error');
+            ->assertRedirect(route('siswa.absensi.index'))
+            ->assertSessionHas('success');
+
+        $absensiA->refresh();
+        $this->assertNotNull($absensiA->jam_keluar);
 
         // Guru correction creates an audit_logs entry
         $this->actingAs($this->guruUser)

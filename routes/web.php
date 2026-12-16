@@ -290,7 +290,9 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     Route::get('/absensi/{id}', [\App\Http\Controllers\Dudi\AbsensiController::class, 'show'])->name('absensi.show');
     Route::post('/absensi/{id}/verify', [\App\Http\Controllers\Dudi\AbsensiController::class, 'verify'])->name('absensi.verify');
     Route::get('/aktivitas', [\App\Http\Controllers\Dudi\AktivitasController::class, 'index'])->name('aktivitas.index');
+    Route::get('/aktivitas/mingguan', [\App\Http\Controllers\Dudi\AktivitasController::class, 'weekly'])->name('aktivitas.weekly');
     Route::post('/aktivitas/bulk-verify', [\App\Http\Controllers\Dudi\AktivitasController::class, 'bulkVerify'])->name('aktivitas.bulk-verify');
+    Route::post('/aktivitas/bulk-verify-week', [\App\Http\Controllers\Dudi\AktivitasController::class, 'bulkVerifyWeek'])->name('aktivitas.bulk-verify-week');
     Route::get('/aktivitas/{id}', [\App\Http\Controllers\Dudi\AktivitasController::class, 'show'])->name('aktivitas.show');
     Route::put('/aktivitas/{id}', [\App\Http\Controllers\Dudi\AktivitasController::class, 'update'])->name('aktivitas.update');
     

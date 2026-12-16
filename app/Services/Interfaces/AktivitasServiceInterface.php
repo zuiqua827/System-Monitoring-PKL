@@ -111,6 +111,32 @@ interface AktivitasServiceInterface
     ): int;
 
     /**
+     * Get weekly recap data grouped by student for a specific DUDI.
+     *
+     * @return array<string, mixed>
+     */
+    public function getDudiWeeklyRecap(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        ?int $siswaId = null,
+        ?string $status = null,
+    ): array;
+
+    /**
+     * Bulk validate all pending activities in a week for a specific DUDI.
+     */
+    public function bulkValidateWeekByDudi(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        string $status,
+        ?string $catatan,
+        int $validatorUserId,
+        ?int $siswaId = null,
+    ): int;
+
+    /**
      * Get today's absensi untuk pengecekan sudah checkin.
      */
     public function hasCheckedInToday(int $penempatanPklId): bool;

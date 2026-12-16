@@ -481,21 +481,181 @@ class AktivitasService extends Service implements AktivitasServiceInterface
             return 0;
         }
 
-        return (int) $this->transaction(function () use ($dudiId, $ids, $status, $catatan, $validatorUserId): int {
-            return Aktivitas::query()
+        $rejectedItems = collect();
+
+        $updatedCount = (int) $this->transaction(function () use ($dudiId, $ids, $status, $catatan, $validatorUserId, &$rejectedItems): int {
+            if ($status === AktivitasStatus::DISETUJUI->value) {
+                return Aktivitas::query()
+                    ->whereIn('id', $ids)
+                    ->where('status', AktivitasStatus::MENUNGGU_VALIDASI->value)
+                    ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
+                        $q->where('dudi_id', $dudiId)
+                            ->where('status', '!=', 'dibatalkan');
+                    })
+                    ->update([
+                        'status' => $status,
+                        'catatan_reviewer' => $catatan,
+                        'rejected_reason' => null,
+                        'approved_by' => $validatorUserId,
+                        'approved_at' => now(),
+                    ]);
+            }
+
+            $validator = \App\Models\User::find($validatorUserId);
+            $validatorName = $validator?->name ?? 'DUDI';
+            $items = Aktivitas::query()
+                ->with(['penempatanPKL.siswa.user'])
                 ->whereIn('id', $ids)
                 ->where('status', AktivitasStatus::MENUNGGU_VALIDASI->value)
                 ->whereHas('penempatanPKL', function ($q) use ($dudiId): void {
-                    $q->where('dudi_id', $dudiId);
+                    $q->where('dudi_id', $dudiId)
+                        ->where('status', '!=', 'dibatalkan');
                 })
-                ->update([
+                ->get();
+
+            foreach ($items as $item) {
+                $riwayat = is_array($item->riwayat_penolakan) ? $item->riwayat_penolakan : [];
+                $riwayat[] = [
+                    'tanggal' => now()->toIso8601String(),
+                    'oleh' => $validatorName,
+                    'role' => 'DUDI',
+                    'catatan' => $catatan,
+                ];
+
+                $item->update([
                     'status' => $status,
                     'catatan_reviewer' => $catatan,
-                    'rejected_reason' => $status === AktivitasStatus::DITOLAK->value ? $catatan : null,
+                    'rejected_reason' => $catatan,
+                    'riwayat_penolakan' => $riwayat,
                     'approved_by' => $validatorUserId,
                     'approved_at' => now(),
                 ]);
+            }
+
+            $rejectedItems = $items;
+
+            return $items->count();
         });
+
+        if ($status === AktivitasStatus::DITOLAK->value && $rejectedItems->isNotEmpty()) {
+            $notificationService = app(PklNotificationService::class);
+            foreach ($rejectedItems as $rejected) {
+                $notificationService->notifyUser(
+                    $rejected->penempatanPKL?->siswa?->user,
+                    'Aktivitas Ditolak',
+                    'Aktivitas "' . $rejected->judul . '" ditolak. Alasan: ' . ($rejected->rejected_reason ?? '-'),
+                    'danger',
+                    ['jenis' => 'aktivitas_ditolak', 'aktivitas_id' => $rejected->id],
+                );
+            }
+        }
+
+        return $updatedCount;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function getDudiWeeklyRecap(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        ?int $siswaId = null,
+        ?string $status = null,
+    ): array {
+        $activities = $this->aktivitasRepository->getDudiWeeklyActivities(
+            dudiId: $dudiId,
+            weekStart: $weekStart,
+            weekEnd: $weekEnd,
+            siswaId: $siswaId,
+            status: $status,
+        );
+
+        $grouped = [];
+        $menungguCount = 0;
+        $disetujuiCount = 0;
+        $ditolakCount = 0;
+
+        foreach ($activities as $item) {
+            if ($item->status === AktivitasStatus::MENUNGGU_VALIDASI->value) {
+                $menungguCount++;
+            } elseif ($item->status === AktivitasStatus::DISETUJUI->value) {
+                $disetujuiCount++;
+            } elseif ($item->status === AktivitasStatus::DITOLAK->value) {
+                $ditolakCount++;
+            }
+
+            $penempatan = $item->penempatanPKL;
+            $siswa = $penempatan?->siswa;
+            $key = $siswa ? (string) $siswa->id : 'unknown_' . ($penempatan?->id ?? 0);
+
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'siswa' => $siswa,
+                    'penempatan' => $penempatan,
+                    'items' => collect(),
+                    'counts' => [
+                        'total' => 0,
+                        'menunggu_validasi' => 0,
+                        'disetujui' => 0,
+                        'ditolak' => 0,
+                    ],
+                ];
+            }
+
+            $grouped[$key]['items']->push($item);
+            $grouped[$key]['counts']['total']++;
+            if (isset($grouped[$key]['counts'][$item->status])) {
+                $grouped[$key]['counts'][$item->status]++;
+            }
+        }
+
+        return [
+            'activities' => $activities,
+            'grouped_by_student' => array_values($grouped),
+            'summary' => [
+                'total' => $activities->count(),
+                'menunggu_validasi' => $menungguCount,
+                'disetujui' => $disetujuiCount,
+                'ditolak' => $ditolakCount,
+                'total_siswa' => count($grouped),
+            ],
+        ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function bulkValidateWeekByDudi(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        string $status,
+        ?string $catatan,
+        int $validatorUserId,
+        ?int $siswaId = null,
+    ): int {
+        $ids = Aktivitas::query()
+            ->where('status', AktivitasStatus::MENUNGGU_VALIDASI->value)
+            ->whereDate('tanggal', '>=', $weekStart)
+            ->whereDate('tanggal', '<=', $weekEnd)
+            ->whereHas('penempatanPKL', function ($q) use ($dudiId, $siswaId): void {
+                $q->where('dudi_id', $dudiId)
+                    ->where('status', '!=', 'dibatalkan');
+
+                if ($siswaId !== null) {
+                    $q->where('siswa_id', $siswaId);
+                }
+            })
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        if ($ids === []) {
+            return 0;
+        }
+
+        return $this->bulkValidateByDudi($dudiId, $ids, $status, $catatan, $validatorUserId);
     }
 
     /**

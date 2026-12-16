@@ -266,6 +266,46 @@ class AktivitasRepository extends EloquentRepository implements AktivitasReposit
             ->paginate(min(max($perPage, 1), 100));
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    public function getDudiWeeklyActivities(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        ?int $siswaId = null,
+        ?string $status = null,
+    ): Collection {
+        $query = $this->newQuery()
+            ->with([
+                'penempatanPKL',
+                'penempatanPKL.siswa.kelas.jurusan',
+                'penempatanPKL.guru',
+                'approvedBy',
+                'validatedBy',
+            ])
+            ->whereHas('penempatanPKL', function ($q) use ($dudiId, $siswaId): void {
+                $q->where('dudi_id', $dudiId)
+                    ->where('status', '!=', 'dibatalkan');
+
+                if ($siswaId !== null) {
+                    $q->where('siswa_id', $siswaId);
+                }
+            })
+            ->whereDate('tanggal', '>=', $weekStart)
+            ->whereDate('tanggal', '<=', $weekEnd);
+
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        return $query
+            ->orderBy('tanggal', 'asc')
+            ->orderBy('jam_mulai', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+    }
+
 /**
      * {@inheritDoc}
      */

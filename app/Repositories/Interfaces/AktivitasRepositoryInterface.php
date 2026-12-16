@@ -77,6 +77,19 @@ interface AktivitasRepositoryInterface extends BaseRepositoryInterface
         int $perPage = 15,
     ): LengthAwarePaginator;
 
+    /**
+     * Get all aktivitas for a specific DUDI within a weekly date range (eager-loaded).
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, Aktivitas>
+     */
+    public function getDudiWeeklyActivities(
+        int $dudiId,
+        string $weekStart,
+        string $weekEnd,
+        ?int $siswaId = null,
+        ?string $status = null,
+    ): \Illuminate\Database\Eloquent\Collection;
+
 /**
      * Restore a soft-deleted aktivitas.
      */

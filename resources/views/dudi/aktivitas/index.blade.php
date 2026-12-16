@@ -11,6 +11,9 @@
         @if (session('error'))
             <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">{{ session('error') }}</div>
         @endif
+        @if (session('info'))
+            <div class="rounded-xl border border-blue-200 bg-blue-50 px-5 py-4 text-sm font-medium text-blue-800 shadow-sm">{{ session('info') }}</div>
+        @endif
         @if ($errors->any())
             <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-medium text-red-800 shadow-sm">
                 <ul class="list-disc pl-5 space-y-1">
@@ -28,6 +31,8 @@
                 <p class="mt-2 text-sm text-slate-500">Evaluasi dan validasi jurnal harian siswa PKL</p>
             </div>
         </div>
+
+        @include('dudi.aktivitas._tabs')
 
         <div class="rounded-2xl border border-slate-200 bg-white p-4 shadow-card-sm">
             <form method="GET" action="{{ route('dudi.aktivitas.index') }}" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 sm:items-center">

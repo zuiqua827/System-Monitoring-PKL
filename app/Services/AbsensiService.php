@@ -1059,6 +1059,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         }
 
         if ($dudi !== null) {
+            $dudi->loadMissing('operationalHours');
             $effective = $dudi->resolveEffectiveScheduleForDate($targetDate);
 
             return [
@@ -1664,9 +1665,9 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         ];
 
         if (!$penempatan instanceof PenempatanPKL) {
-            $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'shift', 'siswa.kelas.jurusan', 'guru'])->find($penempatan);
+            $penempatan = PenempatanPKL::with(['dudi.operationalHours', 'periodePKL', 'shift', 'siswa.kelas.jurusan', 'guru'])->find($penempatan);
         } else {
-            $penempatan->loadMissing(['dudi', 'periodePKL', 'shift']);
+            $penempatan->loadMissing(['dudi.operationalHours', 'periodePKL', 'shift']);
         }
 
         if (!$penempatan || $penempatan->status === 'dibatalkan') {

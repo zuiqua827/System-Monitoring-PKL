@@ -285,7 +285,7 @@ class RekapBulananService implements RekapBulananServiceInterface
         ?int $guruId,
         ?int $dudiId,
     ): array {
-        $relations = $dudiId !== null ? ['dudi', 'periodePKL', 'guru'] : ['dudi', 'periodePKL'];
+        $relations = $dudiId !== null ? ['dudi.operationalHours', 'periodePKL', 'guru'] : ['dudi.operationalHours', 'periodePKL'];
 
         $candidates = PenempatanPKL::query()
             ->where('siswa_id', $siswa->id)

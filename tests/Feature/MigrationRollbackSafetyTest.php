@@ -26,11 +26,15 @@ class MigrationRollbackSafetyTest extends TestCase
         $this->assertTrue(Schema::hasColumn('dudi', 'sync_status'));
         $this->assertTrue(Schema::hasColumn('dudi', 'last_synced_at'));
         $this->assertTrue(Schema::hasColumn('dudi', 'sync_error'));
+        $this->assertTrue(Schema::hasTable('dudi_operational_hours'));
+        $this->assertTrue(Schema::hasColumn('periode_pkl', 'tanggal_efektif_penilaian'));
 
-        // Rollback the 2 new migrations (2026_12_05_000001 and 2026_12_05_000002)
-        $exitRollback = Artisan::call('migrate:rollback', ['--step' => 2, '--force' => true]);
+        // Rollback the 4 recent migrations (2026_12_05_* and 2026_12_16_*)
+        $exitRollback = Artisan::call('migrate:rollback', ['--step' => 4, '--force' => true]);
         $this->assertSame(0, $exitRollback);
 
+        $this->assertFalse(Schema::hasTable('dudi_operational_hours'));
+        $this->assertFalse(Schema::hasColumn('periode_pkl', 'tanggal_efektif_penilaian'));
         $this->assertFalse(Schema::hasTable('dudi_shifts'));
         $this->assertFalse(Schema::hasColumn('dudi', 'is_shift'));
         $this->assertFalse(Schema::hasColumn('penempatan_pkl', 'shift_id'));
@@ -80,5 +84,7 @@ class MigrationRollbackSafetyTest extends TestCase
 
         $this->assertFalse((bool) $localDudi->is_shift);
         $this->assertSame('pending', $localDudi->sync_status);
+        $this->assertTrue(Schema::hasTable('dudi_operational_hours'));
+        $this->assertTrue(Schema::hasColumn('periode_pkl', 'tanggal_efektif_penilaian'));
     }
 }

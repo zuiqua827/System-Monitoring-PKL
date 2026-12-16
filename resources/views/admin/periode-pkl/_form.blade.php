@@ -80,6 +80,18 @@
                     @enderror
                 </div>
                 <div class="bg-white p-5 sm:col-span-2">
+                    <label for="tanggal_efektif_penilaian" class="block text-sm font-semibold text-slate-700">
+                        Tanggal Efektif Penilaian Keterlambatan
+                    </label>
+                    <input type="date" id="tanggal_efektif_penilaian" name="tanggal_efektif_penilaian"
+                           value="{{ old('tanggal_efektif_penilaian', isset($periodePkl->tanggal_efektif_penilaian) ? $periodePkl->tanggal_efektif_penilaian->format('Y-m-d') : config('pkl.penilaian.effective_lateness_date', '2026-12-14')) }}"
+                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 sm:max-w-xs">
+                    <p class="mt-1 text-xs text-slate-500">Presensi sebelum tanggal ini otomatis dianggap Tepat Waktu. Mulai tanggal ini ke atas, keterlambatan dievaluasi jika DUDI sudah mengatur jam operasional.</p>
+                    @error('tanggal_efektif_penilaian')
+                        <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div class="bg-white p-5 sm:col-span-2">
                     <label for="keterangan" class="block text-sm font-semibold text-slate-700">Keterangan</label>
                     <textarea id="keterangan" name="keterangan" rows="3"
                               class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm placeholder-slate-400 transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">{{ old('keterangan', $periodePkl->keterangan ?? '') }}</textarea>

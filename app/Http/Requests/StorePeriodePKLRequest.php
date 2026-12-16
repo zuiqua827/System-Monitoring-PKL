@@ -34,6 +34,7 @@ class StorePeriodePKLRequest extends FormRequest
             'tanggal_mulai' => ['required', 'date'],
             'tanggal_selesai' => ['required', 'date', 'after_or_equal:tanggal_mulai'],
             'status' => ['required', 'string', 'in:Persiapan,Aktif,Selesai,Ditutup'],
+            'tanggal_efektif_penilaian' => ['nullable', 'date'],
             'keterangan' => ['nullable', 'string'],
         ];
     }
@@ -51,6 +52,7 @@ class StorePeriodePKLRequest extends FormRequest
             'tanggal_mulai' => 'Tanggal Mulai',
             'tanggal_selesai' => 'Tanggal Selesai',
             'status' => 'Status',
+            'tanggal_efektif_penilaian' => 'Tanggal Efektif Penilaian Keterlambatan',
             'keterangan' => 'Keterangan',
         ];
     }

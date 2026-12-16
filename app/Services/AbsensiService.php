@@ -280,7 +280,10 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         $effectiveDate = $penempatan->periodePKL?->getEffectiveLatenessDate()
             ?? (string) config('pkl.penilaian.effective_lateness_date', '2026-12-14');
 
-        if ($todayDate >= $effectiveDate && ! ($schedule['is_configured'] ?? true)) {
+        if ($todayDate < $effectiveDate) {
+            $status = AbsensiStatus::HADIR->value;
+            $keterangan = 'Tepat Waktu (Masa Transisi Sebelum Tanggal Efektif)';
+        } elseif (! ($schedule['is_configured'] ?? true)) {
             $status = AbsensiStatus::HADIR->value;
             $keterangan = 'Jadwal operasional DUDI belum diatur (otomatis Tepat Waktu)';
         } else {

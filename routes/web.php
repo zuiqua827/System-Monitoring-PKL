@@ -115,6 +115,7 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::resource('dudi', DudiController::class);
     Route::post('dudi/{dudi}/restore', [DudiController::class, 'restore'])->name('dudi.restore')->withTrashed();
     Route::delete('dudi/{dudi}/force-delete', [DudiController::class, 'forceDelete'])->name('dudi.force-delete')->withTrashed();
+    Route::put('dudi/{dudi}/operational-hours', [DudiController::class, 'updateOperationalHours'])->name('dudi.operational-hours.update');
     Route::put('dudi/{dudi}/toggle-shift', [\App\Http\Controllers\Admin\DudiShiftController::class, 'toggleSystem'])->name('dudi.toggle-shift');
     Route::post('dudi/{dudi}/shifts', [\App\Http\Controllers\Admin\DudiShiftController::class, 'store'])->name('dudi.shifts.store');
     Route::put('dudi/{dudi}/shifts/{shift}', [\App\Http\Controllers\Admin\DudiShiftController::class, 'update'])->name('dudi.shifts.update');

@@ -182,6 +182,40 @@
                 </div>
             </div>
 
+            {{-- Pengaturan Jadwal Operasional Harian (Senin–Minggu) --}}
+            @unless($dudi->trashed())
+            <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">
+                <div class="flex flex-col gap-2 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-900">Jam Operasional Harian DUDI</h3>
+                        <p class="mt-1 text-sm text-slate-500">Atur jam masuk, jam pulang, toleransi, dan hari libur per hari (Senin–Minggu).</p>
+                    </div>
+                    @if(! $dudi->hasOperationalScheduleConfigured())
+                        <span class="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+                            Jadwal Belum Diatur
+                        </span>
+                    @endif
+                </div>
+                <div class="p-6">
+                    @can('update', $dudi)
+                        <form method="POST" action="{{ route('admin.dudi.operational-hours.update', $dudi->id) }}" class="space-y-4">
+                            @csrf
+                            @method('PUT')
+                            <input type="hidden" name="_daily_only" value="1">
+                            @include('dudi.operasional._daily-hours-table', ['dailySchedules' => $dudi->getDailyScheduleMatrix()])
+                            <div class="flex justify-end">
+                                <button type="submit" class="inline-flex items-center justify-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">
+                                    Simpan Jadwal Harian
+                                </button>
+                            </div>
+                        </form>
+                    @else
+                        @include('dudi.operasional._daily-hours-table', ['dailySchedules' => $dudi->getDailyScheduleMatrix()])
+                    @endcan
+                </div>
+            </div>
+            @endunless
+
             {{-- Manajemen Jadwal Shift (Admin) --}}
             @unless($dudi->trashed())
             <div class="rounded-2xl border border-slate-200 bg-white shadow-card-sm">

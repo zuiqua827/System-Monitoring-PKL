@@ -33,6 +33,8 @@ class OperasionalController extends Controller
         $jamPulang = $this->formatTimeForInput($dudi->jam_pulang, '16:00');
         $hariOperasional = $dudi->getEffectiveHariOperasional();
         $shifts = $dudi->shifts()->get();
+        $dailySchedules = $dudi->getDailyScheduleMatrix();
+        $hasScheduleConfigured = $dudi->hasOperationalScheduleConfigured();
 
         return view('dudi.operasional.edit', compact(
             'dudi',
@@ -42,6 +44,8 @@ class OperasionalController extends Controller
             'jamPulang',
             'hariOperasional',
             'shifts',
+            'dailySchedules',
+            'hasScheduleConfigured',
         ));
     }
 
@@ -53,13 +57,30 @@ class OperasionalController extends Controller
         $dudi = $this->getAuthenticatedDudi();
         $data = $request->validated();
 
-        $dudi->update([
-            'jam_masuk'              => $data['jam_masuk'] . ':00',
-            'batas_terlambat'        => $data['batas_terlambat'] . ':00',
-            'batas_sangat_terlambat' => $data['batas_sangat_terlambat'] . ':00',
-            'jam_pulang'             => $data['jam_pulang'] . ':00',
-            'hari_operasional'       => $data['hari_operasional'],
-        ]);
+        $updatePayload = [];
+        if (! empty($data['jam_masuk'])) {
+            $updatePayload['jam_masuk'] = $data['jam_masuk'] . ':00';
+        }
+        if (! empty($data['batas_terlambat'])) {
+            $updatePayload['batas_terlambat'] = $data['batas_terlambat'] . ':00';
+        }
+        if (! empty($data['batas_sangat_terlambat'])) {
+            $updatePayload['batas_sangat_terlambat'] = $data['batas_sangat_terlambat'] . ':00';
+        }
+        if (! empty($data['jam_pulang'])) {
+            $updatePayload['jam_pulang'] = $data['jam_pulang'] . ':00';
+        }
+        if (! empty($data['hari_operasional'])) {
+            $updatePayload['hari_operasional'] = $data['hari_operasional'];
+        }
+
+        if ($updatePayload !== []) {
+            $dudi->update($updatePayload);
+        }
+
+        if (! empty($data['daily_hours']) && is_array($data['daily_hours'])) {
+            $dudi->syncDailyOperationalHours($data['daily_hours']);
+        }
 
         return redirect()
             ->route('dudi.operasional.edit')

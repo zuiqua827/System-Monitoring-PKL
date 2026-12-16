@@ -156,6 +156,244 @@ class Dudi extends Model
         return $this->shifts()->where('is_active', true);
     }
 
+    /** @return HasMany<DudiOperationalHour, $this> */
+    public function operationalHours(): HasMany
+    {
+        return $this->hasMany(DudiOperationalHour::class, 'dudi_id');
+    }
+
+    public function getOperationalHourForDate(CarbonInterface $date): ?DudiOperationalHour
+    {
+        $dayOfWeek = $date->dayOfWeek;
+
+        if ($this->relationLoaded('operationalHours')) {
+            return $this->operationalHours->firstWhere('day_of_week', $dayOfWeek);
+        }
+
+        return $this->operationalHours()->where('day_of_week', $dayOfWeek)->first();
+    }
+
+    public function hasOperationalScheduleConfigured(): bool
+    {
+        $hasDaily = $this->relationLoaded('operationalHours')
+            ? $this->operationalHours->isNotEmpty()
+            : $this->operationalHours()->exists();
+
+        if ($hasDaily) {
+            return true;
+        }
+
+        return $this->jam_masuk !== null && $this->jam_pulang !== null;
+    }
+
+    /**
+     * Build ordered Mon-Sun schedule rows for UI forms.
+     *
+     * @return list<array{day_of_week: int, slug: string, label: string, jam_masuk: string, jam_pulang: string, toleransi_menit: int, is_libur: bool}>
+     */
+    public function getDailyScheduleMatrix(): array
+    {
+        $existing = ($this->relationLoaded('operationalHours')
+            ? $this->operationalHours
+            : $this->operationalHours()->get())
+            ->keyBy('day_of_week');
+
+        $defaultMasuk = $this->normalizeTimeShort($this->jam_masuk, '08:00');
+        $defaultPulang = $this->normalizeTimeShort($this->jam_pulang, '16:00');
+        $defaultToleransi = max(0, (int) ($this->toleransi_keterlambatan ?? 15));
+        $activeDays = $this->getEffectiveHariOperasional();
+
+        $rows = [];
+        foreach (DudiOperationalHour::DAY_SLUGS as $dayOfWeek => $slug) {
+            /** @var DudiOperationalHour|null $record */
+            $record = $existing->get($dayOfWeek);
+            $isLibur = $record !== null
+                ? (bool) $record->is_libur
+                : ! in_array($slug, $activeDays, true);
+
+            $rows[] = [
+                'day_of_week' => $dayOfWeek,
+                'slug' => $slug,
+                'label' => DudiOperationalHour::DAY_LABELS[$dayOfWeek],
+                'jam_masuk' => $record && $record->jam_masuk
+                    ? $this->normalizeTimeShort($record->jam_masuk, $defaultMasuk)
+                    : $defaultMasuk,
+                'jam_pulang' => $record && $record->jam_pulang
+                    ? $this->normalizeTimeShort($record->jam_pulang, $defaultPulang)
+                    : $defaultPulang,
+                'toleransi_menit' => $record && $record->toleransi_menit !== null
+                    ? (int) $record->toleransi_menit
+                    : $defaultToleransi,
+                'is_libur' => $isLibur,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Resolve effective schedule (jam_masuk, jam_pulang, batas_terlambat, batas_sangat_terlambat)
+     * for a specific date in Asia/Jakarta, prioritizing per-day operational hours and falling
+     * back cleanly to legacy DUDI defaults.
+     *
+     * @return array{jam_masuk: string, jam_pulang: string, batas_terlambat: string, batas_sangat_terlambat: string, is_libur: bool, is_configured: bool, source: string}
+     */
+    public function resolveEffectiveScheduleForDate(CarbonInterface $date): array
+    {
+        $daily = $this->getOperationalHourForDate($date);
+        $defaultMasuk = $this->normalizeTimeFull($this->jam_masuk, '08:00:00');
+        $defaultPulang = $this->normalizeTimeFull($this->jam_pulang, '16:00:00');
+        $defaultBatasTerlambat = $this->getEffectiveBatasTerlambat();
+        $defaultBatasSangatTerlambat = $this->getEffectiveBatasSangatTerlambat();
+
+        if ($daily !== null) {
+            if ($daily->is_libur) {
+                return [
+                    'jam_masuk' => $defaultMasuk,
+                    'jam_pulang' => $defaultPulang,
+                    'batas_terlambat' => $defaultBatasTerlambat,
+                    'batas_sangat_terlambat' => $defaultBatasSangatTerlambat,
+                    'is_libur' => true,
+                    'is_configured' => true,
+                    'source' => 'daily_libur',
+                ];
+            }
+
+            $dailyMasuk = $daily->getNormalizedJamMasuk();
+            $dailyPulang = $daily->getNormalizedJamPulang();
+
+            if ($dailyMasuk !== null && $dailyPulang !== null) {
+                $batasTerlambat = $daily->getEffectiveBatasTerlambat() ?? $defaultBatasTerlambat;
+                $sangatOffsetMinutes = 60;
+                if ($this->jam_masuk !== null && $this->batas_sangat_terlambat !== null) {
+                    try {
+                        $diff = Carbon::parse($defaultMasuk)->diffInMinutes(Carbon::parse($defaultBatasSangatTerlambat), false);
+                        if ($diff > 0) {
+                            $sangatOffsetMinutes = (int) $diff;
+                        }
+                    } catch (\Throwable) {
+                        $sangatOffsetMinutes = 60;
+                    }
+                }
+
+                $batasSangatCarbon = Carbon::parse($dailyMasuk)->addMinutes($sangatOffsetMinutes);
+                $batasTerlambatCarbon = Carbon::parse($batasTerlambat);
+                if ($batasSangatCarbon->lte($batasTerlambatCarbon)) {
+                    $batasSangatCarbon = $batasTerlambatCarbon->copy()->addMinutes(45);
+                }
+
+                return [
+                    'jam_masuk' => $dailyMasuk,
+                    'jam_pulang' => $dailyPulang,
+                    'batas_terlambat' => $batasTerlambat,
+                    'batas_sangat_terlambat' => $batasSangatCarbon->format('H:i:s'),
+                    'is_libur' => false,
+                    'is_configured' => true,
+                    'source' => 'daily',
+                ];
+            }
+        }
+
+        $isConfigured = $this->jam_masuk !== null && $this->jam_pulang !== null;
+
+        return [
+            'jam_masuk' => $defaultMasuk,
+            'jam_pulang' => $defaultPulang,
+            'batas_terlambat' => $defaultBatasTerlambat,
+            'batas_sangat_terlambat' => $defaultBatasSangatTerlambat,
+            'is_libur' => ! $this->isHariOperasional($date),
+            'is_configured' => $isConfigured,
+            'source' => $isConfigured ? 'default' : 'unconfigured',
+        ];
+    }
+
+    /**
+     * Persist per-day operational hours (Senin–Minggu) and sync hari_operasional.
+     *
+     * @param array<int|string, array<string, mixed>> $dailyHours
+     */
+    public function syncDailyOperationalHours(array $dailyHours): void
+    {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($dailyHours): void {
+            $activeSlugs = [];
+
+            foreach (DudiOperationalHour::DAY_SLUGS as $dayOfWeek => $slug) {
+                $row = $dailyHours[$dayOfWeek] ?? $dailyHours[(string) $dayOfWeek] ?? null;
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $isLibur = filter_var($row['is_libur'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $jamMasuk = ! $isLibur && ! empty($row['jam_masuk'])
+                    ? $this->normalizeTimeFull($row['jam_masuk'], '08:00:00')
+                    : null;
+                $jamPulang = ! $isLibur && ! empty($row['jam_pulang'])
+                    ? $this->normalizeTimeFull($row['jam_pulang'], '16:00:00')
+                    : null;
+                $toleransi = ! $isLibur
+                    ? max(0, min(180, (int) ($row['toleransi_menit'] ?? $this->toleransi_keterlambatan ?? 15)))
+                    : null;
+
+                DudiOperationalHour::updateOrCreate(
+                    [
+                        'dudi_id' => $this->id,
+                        'day_of_week' => $dayOfWeek,
+                    ],
+                    [
+                        'jam_masuk' => $jamMasuk,
+                        'jam_pulang' => $jamPulang,
+                        'toleransi_menit' => $toleransi,
+                        'is_libur' => $isLibur,
+                    ],
+                );
+
+                if (! $isLibur) {
+                    $activeSlugs[] = $slug;
+                }
+            }
+
+            if ($activeSlugs !== []) {
+                $this->update(['hari_operasional' => $activeSlugs]);
+            }
+
+            $this->unsetRelation('operationalHours');
+        });
+    }
+
+    private function normalizeTimeShort(mixed $value, string $fallback): string
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return $fallback;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('H:i');
+        }
+
+        if (preg_match('/^(\d{2}:\d{2})/', trim((string) $value), $matches)) {
+            return $matches[1];
+        }
+
+        return $fallback;
+    }
+
+    private function normalizeTimeFull(mixed $value, string $fallback): string
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return $fallback;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('H:i:s');
+        }
+
+        try {
+            return Carbon::parse((string) $value)->format('H:i:s');
+        } catch (\Throwable) {
+            return $fallback;
+        }
+    }
+
     /**
      * Get the effective operational days, falling back to Mon-Fri.
      *
@@ -177,6 +415,11 @@ class Dudi extends Model
      */
     public function isHariOperasional(CarbonInterface $date): bool
     {
+        $daily = $this->getOperationalHourForDate($date);
+        if ($daily !== null) {
+            return ! $daily->is_libur;
+        }
+
         $activeDays = $this->getEffectiveHariOperasional();
         $dayOfWeek = $date->dayOfWeek;
 

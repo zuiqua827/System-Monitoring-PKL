@@ -8,6 +8,11 @@
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">Pengaturan Operasional</h1>
             <p class="mt-1 text-sm text-slate-500">Atur jadwal operasional perusahaan sebagai acuan sistem presensi siswa PKL.</p>
         </div>
+        @if(!($hasScheduleConfigured ?? true))
+            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+                Jadwal Belum Diatur
+            </span>
+        @endif
     </div>
 
     @if(session('success'))
@@ -99,6 +104,10 @@
                         <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
+
+                <hr class="my-8 border-slate-200">
+
+                @include('dudi.operasional._daily-hours-table', ['dailySchedules' => $dailySchedules])
             </div>
             
             <div class="flex justify-end gap-3 rounded-b-2xl bg-slate-50 px-6 py-4">

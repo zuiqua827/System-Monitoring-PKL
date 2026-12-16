@@ -252,7 +252,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         // Get penempatan and DUDI's configured schedule (with optional shift).
         /** @var PenempatanPKL|null $penempatan */
-        $penempatan = PenempatanPKL::with(['dudi', 'periodePKL', 'shift'])->find($penempatanPklId);
+        $penempatan = PenempatanPKL::with(['dudi.operationalHours', 'periodePKL', 'shift'])->find($penempatanPklId);
         if ($penempatan === null || $penempatan->dudi === null) {
             throw new \RuntimeException('Jadwal masuk DUDI tidak ditemukan.');
         }
@@ -275,7 +275,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         $dudi = $penempatan->dudi;
         $activeShift = $this->resolveActiveShift($penempatan, $data);
-        $schedule = $this->resolveScheduleTimes($dudi, $activeShift);
+        $schedule = $this->resolveScheduleTimes($dudi, $activeShift, $waktuPresensi);
 
         [$status, $keterangan] = $this->determineCheckInStatus(
             $waktuPresensi,
@@ -1028,9 +1028,15 @@ class AbsensiService extends Service implements AbsensiServiceInterface
      *
      * @return array{jam_masuk: string, jam_pulang: string, batas_terlambat: string, batas_sangat_terlambat: string, is_overnight: bool, shift_name: string|null}
      */
-    private function resolveScheduleTimes(?\App\Models\Dudi $dudi, ?\App\Models\DudiShift $shift): array
-    {
+    private function resolveScheduleTimes(
+        ?\App\Models\Dudi $dudi,
+        ?\App\Models\DudiShift $shift,
+        ?\Carbon\CarbonInterface $date = null,
+    ): array {
         $timezone = $this->resolveTimezone();
+        $targetDate = $date
+            ? Carbon::instance($date)->timezone($timezone)
+            : Carbon::now($timezone);
 
         if ($shift !== null) {
             return [
@@ -1043,21 +1049,24 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ];
         }
 
-        $rawJamMasuk = $dudi?->jam_masuk;
-        $rawJamPulang = $dudi?->jam_pulang;
+        if ($dudi !== null) {
+            $effective = $dudi->resolveEffectiveScheduleForDate($targetDate);
 
-        $jamMasuk = $rawJamMasuk instanceof \DateTimeInterface
-            ? $rawJamMasuk->format('H:i:s')
-            : (trim((string) $rawJamMasuk) !== '' ? Carbon::parse((string) $rawJamMasuk, $timezone)->format('H:i:s') : '08:00:00');
-        $jamPulang = $rawJamPulang instanceof \DateTimeInterface
-            ? $rawJamPulang->format('H:i:s')
-            : (trim((string) $rawJamPulang) !== '' ? Carbon::parse((string) $rawJamPulang, $timezone)->format('H:i:s') : '16:00:00');
+            return [
+                'jam_masuk' => $effective['jam_masuk'],
+                'jam_pulang' => $effective['jam_pulang'],
+                'batas_terlambat' => $effective['batas_terlambat'],
+                'batas_sangat_terlambat' => $effective['batas_sangat_terlambat'],
+                'is_overnight' => false,
+                'shift_name' => null,
+            ];
+        }
 
         return [
-            'jam_masuk' => $jamMasuk,
-            'jam_pulang' => $jamPulang,
-            'batas_terlambat' => $dudi?->getEffectiveBatasTerlambat() ?? '08:15:00',
-            'batas_sangat_terlambat' => $dudi?->getEffectiveBatasSangatTerlambat() ?? '09:00:00',
+            'jam_masuk' => '08:00:00',
+            'jam_pulang' => '16:00:00',
+            'batas_terlambat' => '08:15:00',
+            'batas_sangat_terlambat' => '09:00:00',
             'is_overnight' => false,
             'shift_name' => null,
         ];
@@ -1096,8 +1105,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
 
         $dudi = $dudi ?? $absensi->penempatanPKL?->dudi ?? $absensi->penempatan?->dudi;
         $shift = $absensi->shift ?? ($dudi?->is_shift ? $absensi->penempatanPKL?->shift : null);
-        $schedule = $this->resolveScheduleTimes($dudi, $shift);
         $checkInCarbon = $this->parseTimeToCarbon($absensi->jam_masuk, $dateString, $timezone);
+        $schedule = $this->resolveScheduleTimes($dudi, $shift, $checkInCarbon ?? Carbon::parse($dateString, $timezone));
 
         if ($checkInCarbon === null) {
             return AbsensiStatus::resolveDisplayBadge($absensi->status, $absensi->keterangan);
@@ -1127,7 +1136,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         // Resolve DUDI and optional Shift schedule (backward compatible for non-shift DUDI)
         $dudi = $dudi ?? $absensi?->penempatanPKL?->dudi ?? $absensi?->penempatan?->dudi;
         $shift = $absensi?->shift ?? ($dudi?->is_shift ? $absensi?->penempatanPKL?->shift : null);
-        $schedule = $this->resolveScheduleTimes($dudi, $shift);
+        $schedule = $this->resolveScheduleTimes($dudi, $shift, Carbon::parse($dateString, $timezone));
 
         $overallBadge = $this->resolveAttendanceBadge($absensi, $dudi);
 
@@ -2176,7 +2185,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 ? Carbon::instance($ab->jam_masuk)->timezone($timezone)
                 : Carbon::parse($this->normalizeDateToYmd($ab->tanggal, $timezone) . ' ' . (string) $ab->jam_masuk, $timezone);
 
-            $schedule = $this->resolveScheduleTimes($penempatan->dudi, $ab->shift ?? $penempatan->shift);
+            $schedule = $this->resolveScheduleTimes($penempatan->dudi, $ab->shift ?? $penempatan->shift, $waktuMasuk);
             [$derivedStatus, $derivedKet] = $this->determineCheckInStatus(
                 $waktuMasuk,
                 $schedule['jam_masuk'],

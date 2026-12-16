@@ -52,7 +52,7 @@ class AbsensiController extends Controller
         // Get active penempatan
         $penempatanAktif = PenempatanPKL::where('siswa_id', $siswa->id)
             ->where('status', 'aktif')
-            ->with(['dudi.activeShifts', 'periodePKL', 'shift'])
+            ->with(['dudi.activeShifts', 'dudi.operationalHours', 'periodePKL', 'shift'])
             ->latest('id')
             ->first();
 

@@ -81,7 +81,7 @@ class DudiController extends Controller
     {
         $this->authorize('view', $dudi);
 
-        $dudi->load('user');
+        $dudi->load(['user', 'operationalHours']);
         $dudi->loadCount('penempatan');
 
         return view('admin.dudi.show', compact('dudi'));
@@ -213,5 +213,22 @@ class DudiController extends Controller
         return redirect()
             ->route('admin.dudi.index')
             ->with('error', "Sinkronisasi selesai sebagian: {$stats['synced']} berhasil, {$stats['failed']} gagal dari {$stats['total']} DUDI. Silakan cek detail error pada baris yang gagal.");
+    }
+
+    /**
+     * Update daily operational hours (Senin–Minggu) for a DUDI from Admin panel.
+     */
+    public function updateOperationalHours(\App\Http\Requests\UpdateOperasionalRequest $request, Dudi $dudi): RedirectResponse
+    {
+        $this->authorize('update', $dudi);
+
+        $data = $request->validated();
+        if (! empty($data['daily_hours']) && is_array($data['daily_hours'])) {
+            $dudi->syncDailyOperationalHours($data['daily_hours']);
+        }
+
+        return redirect()
+            ->route('admin.dudi.show', $dudi->id)
+            ->with('success', 'Jadwal operasional harian DUDI berhasil diperbarui.');
     }
 }

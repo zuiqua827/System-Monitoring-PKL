@@ -55,7 +55,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="sm:col-span-2 lg:col-span-1 flex items-center gap-2">
                     <button type="submit" class="inline-flex items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">Filter</button>
                     @if(request()->anyFilled(['search','tanggal','status','periode_id']))
                         <a href="{{ route('guru.aktivitas.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Reset</a>
@@ -81,7 +81,7 @@
                     <tbody class="divide-y divide-slate-100">
                         @forelse($aktivitasList as $index => $aktivitas)
                             <tr class="transition hover:bg-slate-50">
-<td class="px-4 py-3.5 text-sm text-slate-500">{{ ($aktivitasList->firstItem() ?? 0) + $index }}</td>
+                                <td class="px-4 py-3.5 text-sm text-slate-500">{{ ($aktivitasList->firstItem() ?? 0) + $index }}</td>
                                 <td class="px-4 py-3.5 text-sm font-medium text-slate-900">{{ $aktivitas->penempatanPKL?->siswa?->nama ?? '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $aktivitas->tanggal ? $aktivitas->tanggal->format('d/m/Y') : '-' }}</td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600 max-w-xs truncate">
@@ -119,6 +119,8 @@
                                         <p class="text-sm font-semibold text-slate-700">
                                             @if(request('search'))
                                                 Tidak ada hasil untuk pencarian "{{ request('search') }}"
+                                            @elseif(request()->anyFilled(['tanggal', 'status', 'periode_id']))
+                                                Tidak ada aktivitas yang sesuai dengan filter yang dipilih.
                                             @else
                                                 Belum ada data aktivitas siswa bimbingan.
                                             @endif

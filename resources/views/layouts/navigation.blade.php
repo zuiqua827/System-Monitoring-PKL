@@ -31,6 +31,7 @@
                     ['label' => 'Absensi', 'route' => 'admin.absensi.index', 'active' => ['admin.absensi.*'], 'icon' => 'attendance'],
                     ['label' => 'Aktivitas', 'route' => 'admin.aktivitas.index', 'active' => ['admin.aktivitas.*'], 'icon' => 'activity'],
                     ['label' => 'Penilaian', 'route' => 'admin.penilaian.index', 'active' => ['admin.penilaian.*'], 'icon' => 'grade'],
+                    ['label' => 'Kelengkapan Data', 'route' => 'admin.kelengkapan.index', 'active' => ['admin.kelengkapan.*'], 'icon' => 'report'],
                     ['label' => 'Laporan PKL', 'route' => 'admin.laporan.index', 'active' => ['admin.laporan.*'], 'icon' => 'report'],
                     ['label' => 'Pengaturan Akun', 'route' => 'account.index', 'active' => ['account.*'], 'icon' => 'profile'],
                 ],

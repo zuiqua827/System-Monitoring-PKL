@@ -101,7 +101,7 @@
             </div>
             @if(count($charts['nilai_siswa']) > 0)
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[800px] divide-y divide-slate-200">
+                    <table class="w-full divide-y divide-slate-200">
                         <thead class="bg-slate-50">
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-bold uppercase tracking-wide text-slate-500">Siswa</th>

@@ -42,7 +42,7 @@ class RekapBulananController extends Controller
             }
 
             $selectedSiswa = Siswa::query()
-                ->with(['kelas.jurusan'])
+                ->with(['kelas.jurusan', 'penempatan.dudi', 'penempatan.periodePKL'])
                 ->find((int) $siswaId);
 
             if ($selectedSiswa === null) {
@@ -51,7 +51,7 @@ class RekapBulananController extends Controller
             $this->authorize('viewRekapBulanan', $selectedSiswa);
         } else {
             $selectedSiswa = $siswaList->first();
-            $selectedSiswa?->loadMissing(['kelas.jurusan']);
+            $selectedSiswa?->loadMissing(['kelas.jurusan', 'penempatan.dudi', 'penempatan.periodePKL']);
         }
 
         [$bulan, $tahun] = $this->resolveMonthAndYear($request);

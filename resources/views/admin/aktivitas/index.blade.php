@@ -134,86 +134,105 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">{{ $aktivitas->tanggal?->format('d/m/Y') ?? '-' }}</td>
-                                <td class="px-4 py-3.5 text-sm text-slate-600 max-w-xs truncate">
-                                    <span class="block max-w-[200px] truncate" title="{{ $aktivitas->judul ?? '-' }}">{{ $aktivitas->judul ?? '-' }}</span>
+                                <td class="px-4 py-3.5 text-sm text-slate-600">
+                                    <span class="block max-w-[220px] truncate font-medium text-slate-800" title="{{ $aktivitas->judul ?? '-' }}">{{ $aktivitas->judul ?? '-' }}</span>
                                 </td>
                                 <td class="px-4 py-3.5 text-sm text-slate-600">
                                     <div class="font-medium text-slate-700">{{ $dudi?->nama_perusahaan ?? '-' }}</div>
                                     <div class="text-xs text-slate-400">Guru: {{ $guru?->nama ?? '-' }}</div>
                                 </td>
                                 <td class="px-4 py-3.5">
-                                    <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClass }}">
-                                        {{ $statusLabel }}
-                                    </span>
-                                    @if($aktivitas->trashed())
-                                        <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800 ml-1">Dihapus</span>
-                                    @endif
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold {{ $statusClass }}">
+                                            {{ $statusLabel }}
+                                        </span>
+                                        @if($aktivitas->trashed())
+                                            <span class="inline-flex items-center rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-800">Dihapus</span>
+                                        @endif
+                                    </div>
                                 </td>
-                                <td class="px-4 py-3.5">
-                                    <div class="flex flex-wrap items-center justify-center gap-1.5">
+                                <td class="px-4 py-3.5 whitespace-nowrap">
+                                    <div class="flex items-center justify-center gap-1.5" x-data="{ open: false }">
                                         @can('view', $aktivitas)
                                             <a href="{{ route('admin.aktivitas.show', $aktivitas->id) }}" class="inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100">Detail</a>
                                         @endcan
 
-                                        @unless($aktivitas->trashed())
-                                            @can('update', $aktivitas)
-                                                @if($rawStatus === 'menunggu_validasi')
-                                                    <form method="POST" action="{{ route('admin.aktivitas.verify', $aktivitas->id) }}" class="inline"
-                                                          data-confirm="Setujui aktivitas harian ini?"
-                                                          data-confirm-title="Setujui Aktivitas"
-                                                          data-confirm-type="success"
-                                                          data-confirm-btn="Ya, Setujui">
-                                                        @csrf
-                                                        @method('PATCH')
-                                                        <input type="hidden" name="status" value="disetujui">
-                                                        <button type="submit" class="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">Setujui</button>
-                                                    </form>
+                                        <div class="relative">
+                                            <button type="button"
+                                                    @click="open = !open"
+                                                    @click.outside="open = false"
+                                                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">
+                                                Aksi
+                                                <svg class="h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                                                </svg>
+                                            </button>
 
-                                                    <button type="button"
-                                                            @click="openRejectModal(@js(route('admin.aktivitas.verify', $aktivitas->id)), @js($aktivitas->judul ?? '-'))"
-                                                            class="inline-flex items-center rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100">
-                                                        Tolak
-                                                    </button>
-                                                @endif
+                                            <div x-show="open"
+                                                 x-cloak
+                                                 x-transition
+                                                 class="absolute right-0 z-20 mt-1.5 w-40 rounded-xl border border-slate-200 bg-white py-1.5 text-left shadow-lg">
+                                                @unless($aktivitas->trashed())
+                                                    @can('update', $aktivitas)
+                                                        @if($rawStatus === 'menunggu_validasi')
+                                                            <form method="POST" action="{{ route('admin.aktivitas.verify', $aktivitas->id) }}"
+                                                                  data-confirm="Setujui aktivitas harian ini?"
+                                                                  data-confirm-title="Setujui Aktivitas"
+                                                                  data-confirm-type="success"
+                                                                  data-confirm-btn="Ya, Setujui">
+                                                                @csrf
+                                                                @method('PATCH')
+                                                                <input type="hidden" name="status" value="disetujui">
+                                                                <button type="submit" class="block w-full px-3.5 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50">Setujui</button>
+                                                            </form>
 
-                                                <a href="{{ route('admin.aktivitas.edit', $aktivitas->id) }}" class="inline-flex items-center rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100">Edit</a>
-                                            @endcan
+                                                            <button type="button"
+                                                                    @click="open = false; openRejectModal(@js(route('admin.aktivitas.verify', $aktivitas->id)), @js($aktivitas->judul ?? '-'))"
+                                                                    class="block w-full px-3.5 py-2 text-left text-xs font-semibold text-rose-700 transition hover:bg-rose-50">
+                                                                Tolak
+                                                            </button>
+                                                        @endif
 
-                                            @can('delete', $aktivitas)
-                                                <form method="POST" action="{{ route('admin.aktivitas.destroy', $aktivitas->id) }}" class="inline"
-                                                      data-confirm="Apakah Anda yakin ingin menghapus data aktivitas ini?"
-                                                      data-confirm-title="Hapus Aktivitas"
-                                                      data-confirm-type="danger"
-                                                      data-confirm-btn="Ya, Hapus">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="inline-flex items-center rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100">Hapus</button>
-                                                </form>
-                                            @endcan
-                                        @else
-                                            @can('restore', $aktivitas)
-                                                <form method="POST" action="{{ route('admin.aktivitas.restore', $aktivitas->id) }}" class="inline"
-                                                      data-confirm="Pulihkan data aktivitas harian ini?"
-                                                      data-confirm-title="Pulihkan Aktivitas"
-                                                      data-confirm-type="info"
-                                                      data-confirm-btn="Ya, Pulihkan">
-                                                    @csrf
-                                                    <button type="submit" class="inline-flex items-center rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100">Restore</button>
-                                                </form>
-                                            @endcan
+                                                        <a href="{{ route('admin.aktivitas.edit', $aktivitas->id) }}" class="block px-3.5 py-2 text-xs font-semibold text-amber-700 transition hover:bg-amber-50">Edit</a>
+                                                    @endcan
 
-                                            @can('forceDelete', $aktivitas)
-                                                <form method="POST" action="{{ route('admin.aktivitas.force-delete', $aktivitas->id) }}" class="inline"
-                                                      data-confirm="Hapus permanen aktivitas ini? Tindakan ini tidak dapat dibatalkan!"
-                                                      data-confirm-title="Hapus Permanen Aktivitas"
-                                                      data-confirm-type="danger"
-                                                      data-confirm-btn="Ya, Hapus Permanen">
-                                                    @csrf
-                                                    @method('DELETE')
-                                                    <button type="submit" class="inline-flex items-center rounded-lg bg-red-800 px-2.5 py-1.5 text-xs font-semibold text-red-100 transition hover:bg-red-900">Force Delete</button>
-                                                </form>
-                                            @endcan
-                                        @endunless
+                                                    @can('delete', $aktivitas)
+                                                        <form method="POST" action="{{ route('admin.aktivitas.destroy', $aktivitas->id) }}"
+                                                              data-confirm="Apakah Anda yakin ingin menghapus data aktivitas ini?"
+                                                              data-confirm-title="Hapus Aktivitas"
+                                                              data-confirm-type="danger"
+                                                              data-confirm-btn="Ya, Hapus">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="block w-full px-3.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50">Hapus</button>
+                                                        </form>
+                                                    @endcan
+                                                @else
+                                                    @can('restore', $aktivitas)
+                                                        <form method="POST" action="{{ route('admin.aktivitas.restore', $aktivitas->id) }}"
+                                                              data-confirm="Pulihkan data aktivitas harian ini?"
+                                                              data-confirm-title="Pulihkan Aktivitas"
+                                                              data-confirm-type="info"
+                                                              data-confirm-btn="Ya, Pulihkan">
+                                                            @csrf
+                                                            <button type="submit" class="block w-full px-3.5 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50">Restore</button>
+                                                        </form>
+                                                    @endcan
+
+                                                    @can('forceDelete', $aktivitas)
+                                                        <form method="POST" action="{{ route('admin.aktivitas.force-delete', $aktivitas->id) }}"
+                                                              data-confirm="Hapus permanen aktivitas ini? Tindakan ini tidak dapat dibatalkan!"
+                                                              data-confirm-title="Hapus Permanen Aktivitas"
+                                                              data-confirm-type="danger"
+                                                              data-confirm-btn="Ya, Hapus Permanen">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="block w-full px-3.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50">Force Delete</button>
+                                                        </form>
+                                                    @endcan
+                                                @endunless
+                                            </div>
+                                        </div>
                                     </div>
                                 </td>
                             </tr>

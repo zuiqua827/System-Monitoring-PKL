@@ -27,9 +27,11 @@ $adminSections = [
         [
             'label' => 'MONITORING',
             'items' => [
-['label' => 'Absensi', 'route' => 'admin.absensi.index', 'active' => ['admin.absensi.*'], 'icon' => 'attendance'],
+                ['label' => 'Absensi', 'route' => 'admin.absensi.index', 'active' => ['admin.absensi.*'], 'icon' => 'attendance'],
                 ['label' => 'Aktivitas', 'route' => 'admin.aktivitas.index', 'active' => ['admin.aktivitas.*'], 'icon' => 'activity'],
-['label' => 'Penilaian', 'route' => 'admin.penilaian.index', 'active' => ['admin.penilaian.*'], 'icon' => 'grade'],
+                ['label' => 'Penilaian', 'route' => 'admin.penilaian.index', 'active' => ['admin.penilaian.*'], 'icon' => 'grade'],
+                ['label' => 'Kelengkapan Data', 'route' => 'admin.kelengkapan.index', 'active' => ['admin.kelengkapan.*'], 'icon' => 'report'],
+                ['label' => 'Laporan PKL', 'route' => 'admin.laporan.index', 'active' => ['admin.laporan.*'], 'icon' => 'report'],
                 ['label' => 'Pengaturan Akun', 'route' => 'account.index', 'active' => ['account.*'], 'icon' => 'profile'],
             ],
         ],
@@ -38,6 +40,7 @@ $adminSections = [
             'items' => [
                 ['label' => 'Sinkronisasi SiPintu', 'route' => 'admin.sipintu-sync.index', 'active' => ['admin.sipintu-sync.*'], 'icon' => 'sync'],
                 ['label' => 'Pemetaan Kelas SiPintu', 'route' => 'admin.sipintu-classroom-mapping.index', 'active' => ['admin.sipintu-classroom-mapping.*'], 'icon' => 'classes'],
+                ['label' => 'WhatsApp Gateway', 'route' => 'admin.whatsapp.index', 'active' => ['admin.whatsapp.*'], 'icon' => 'whatsapp'],
             ],
         ],
     ];

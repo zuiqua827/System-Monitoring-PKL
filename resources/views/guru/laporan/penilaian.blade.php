@@ -11,7 +11,7 @@
                 <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Penilaian Siswa Bimbingan</h1>
                 <p class="mt-1 text-sm text-slate-500">Rekap seluruh siswa bimbingan beserta status, aspek, nilai akhir, dan distribusi predikat.</p>
             </div>
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <a href="{{ route('guru.penilaian.index') }}" class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700">Kelola Rapor Penilaian</a>
                 <a href="{{ route('guru.laporan.index') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">Kembali</a>
             </div>

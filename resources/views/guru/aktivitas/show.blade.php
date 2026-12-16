@@ -13,87 +13,91 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <p class="text-sm font-semibold uppercase tracking-[0.18em] text-blue-600">Aktivitas</p>
-                <h1 class="page-title mt-1">Detail Aktivitas</h1>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Detail Aktivitas</h1>
             </div>
-            <a href="{{ route('guru.aktivitas.index') }}" class="btn-secondary self-start sm:self-auto">
+            <a href="{{ route('guru.aktivitas.index') }}" class="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 sm:self-auto">
                 <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
                 Kembali
             </a>
         </div>
 
         {{-- Informasi Aktivitas --}}
-        <div class="card p-6">
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-card-sm">
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
-                <h3 class="section-heading">Informasi Aktivitas</h3>
+                <h3 class="text-base font-bold text-slate-900">Informasi Aktivitas</h3>
                 @php
                     $statusClass = match($aktivitas->status) {
-                        'draft' => 'badge-slate',
-                        'menunggu_validasi' => 'badge-amber',
-                        'disetujui' => 'badge-green',
-                        'ditolak' => 'badge-red',
-                        default => 'badge-slate',
+                        'draft' => 'bg-slate-100 text-slate-700',
+                        'menunggu_validasi' => 'bg-amber-100 text-amber-800',
+                        'disetujui' => 'bg-emerald-100 text-emerald-800',
+                        'ditolak' => 'bg-red-100 text-red-800',
+                        default => 'bg-slate-100 text-slate-700',
                     };
                 @endphp
-                <span class="{{ $statusClass }}">
+                <span class="inline-flex items-center self-start rounded-full px-3 py-1 text-xs font-bold sm:self-auto {{ $statusClass }}">
                     {{ AktivitasStatus::tryFrom($aktivitas->status)?->label() ?? $aktivitas->status }}
                 </span>
             </div>
 
             <div class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div>
-                    <p class="input-label">Siswa</p>
-                    <p class="text-sm font-semibold text-slate-800">{{ $aktivitas->penempatanPKL?->siswa?->nama ?? '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Siswa</p>
+                    <p class="mt-1 text-sm font-semibold text-slate-800">{{ $aktivitas->penempatanPKL?->siswa?->nama ?? '-' }}</p>
                     @if($aktivitas->penempatanPKL?->siswa)
-                        <p class="text-xs text-slate-500">NIS: {{ $aktivitas->penempatanPKL->siswa->nis }}</p>
+                        <p class="text-xs text-slate-500">NIS: {{ $aktivitas->penempatanPKL->siswa->nis ?: '-' }}</p>
                     @endif
                 </div>
                 <div>
-                    <p class="input-label">Guru Pembimbing</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->guru?->nama ?? '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Guru Pembimbing</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->guru?->nama ?? '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Perusahaan (DUDI)</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Perusahaan (DUDI)</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Periode PKL</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->periodePKL?->nama ?? '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Periode PKL</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">{{ $aktivitas->penempatanPKL?->periodePKL?->nama ?? '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Tanggal</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->tanggal ? $aktivitas->tanggal->format('d/m/Y') : '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tanggal</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">{{ $aktivitas->tanggal ? $aktivitas->tanggal->format('d/m/Y') : '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Jam</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->jam_mulai ?? '-' }} - {{ $aktivitas->jam_selesai ?? '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Jam</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">
+                        {{ $aktivitas->jam_mulai ? \Carbon\Carbon::parse($aktivitas->jam_mulai)->format('H:i') : '-' }}
+                        -
+                        {{ $aktivitas->jam_selesai ? \Carbon\Carbon::parse($aktivitas->jam_selesai)->format('H:i') : '-' }}
+                    </p>
                 </div>
             </div>
 
             <div class="mt-5 space-y-4">
                 <div>
-                    <p class="input-label">Judul Aktivitas</p>
-                    <p class="text-sm font-medium text-slate-800">{{ $aktivitas->judul }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Judul Aktivitas</p>
+                    <p class="mt-1 text-sm font-medium text-slate-800">{{ $aktivitas->judul }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Deskripsi</p>
-                    <p class="text-sm text-slate-700">{{ $aktivitas->deskripsi ?: '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Deskripsi</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->deskripsi ?: '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Hasil</p>
-                    <p class="text-sm text-slate-700">{{ $aktivitas->hasil ?: '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Hasil</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->hasil ?: '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Kendala</p>
-                    <p class="text-sm text-slate-700">{{ $aktivitas->kendala ?: '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Kendala</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->kendala ?: '-' }}</p>
                 </div>
                 <div>
-                    <p class="input-label">Solusi</p>
-                    <p class="text-sm text-slate-700">{{ $aktivitas->solusi ?: '-' }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Solusi</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ $aktivitas->solusi ?: '-' }}</p>
                 </div>
 
                 @if($aktivitas->foto_kegiatan)
                     <div>
-                        <p class="input-label mb-2">Foto Kegiatan</p>
+                        <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Foto Kegiatan</p>
                         <img src="{{ asset('storage/' . $aktivitas->foto_kegiatan) }}" alt="Foto Kegiatan" class="max-w-xs rounded-xl shadow-sm ring-1 ring-slate-200">
                     </div>
                 @endif

@@ -17,7 +17,7 @@
                     </svg>
                     Export Excel
                 </a>
-                <a href="{{ route('guru.laporan.absensi.export.pdf', request()->query()) }}" class="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700" target="_blank">
+                <a href="{{ route('guru.laporan.absensi.export.pdf', request()->query()) }}" class="flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-700">
                     <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
@@ -151,12 +151,12 @@
                                     @php
                                         $jurusanKode = $item->penempatanPKL?->siswa?->kelas?->jurusan?->kode ?: $item->penempatanPKL?->siswa?->kelas?->jurusan?->nama;
                                     @endphp
-                                    <p class="font-bold text-slate-900">{{ $item->penempatanPKL->siswa->nama ?? '-' }}</p>
-                                    <p class="text-xs text-slate-500">NIS: {{ $item->penempatanPKL->siswa->nis ?: '-' }}</p>
-                                    <p class="mt-1 text-xs font-medium text-emerald-600">{{ $item->penempatanPKL->siswa->kelas->nama ?? '-' }}@if($jurusanKode) - {{ $jurusanKode }}@endif</p>
+                                    <p class="font-bold text-slate-900">{{ $item->penempatanPKL?->siswa?->nama ?? '-' }}</p>
+                                    <p class="text-xs text-slate-500">NIS: {{ $item->penempatanPKL?->siswa?->nis ?: '-' }}</p>
+                                    <p class="mt-1 text-xs font-medium text-emerald-600">{{ $item->penempatanPKL?->siswa?->kelas?->nama ?? '-' }}@if($jurusanKode) - {{ $jurusanKode }}@endif</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
-                                    <p class="font-semibold">{{ $item->penempatanPKL->dudi->nama_perusahaan ?? '-' }}</p>
+                                    <p class="font-semibold">{{ $item->penempatanPKL?->dudi?->nama_perusahaan ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-500">
                                     <p class="font-bold text-slate-700">{{ $item->tanggal?->format('d M Y') ?? '-' }}</p>

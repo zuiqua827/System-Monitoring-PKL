@@ -63,23 +63,33 @@
                             @endforeach
                         </select>
                     </div>
-                    <div>
+                    <div x-data="{ dudiFilter: '' }">
                         <label for="dudi_id" class="mb-1 block text-xs font-semibold text-slate-600">DUDI</label>
+                        <input type="search" x-model="dudiFilter" placeholder="Cari DUDI..." aria-label="Filter daftar DUDI"
+                               class="mb-1.5 block w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none">
                         <select name="dudi_id" id="dudi_id"
                                 class="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                             <option value="">Semua DUDI</option>
                             @foreach($dudis as $dudi)
-                                <option value="{{ $dudi->id }}" {{ request('dudi_id') == $dudi->id ? 'selected' : '' }}>{{ $dudi->nama_perusahaan }}</option>
+                                <option value="{{ $dudi->id }}"
+                                        data-search="{{ strtolower($dudi->nama_perusahaan) }}"
+                                        x-show="!dudiFilter || $el.dataset.search.includes(dudiFilter.toLowerCase()) || $el.selected"
+                                        {{ request('dudi_id') == $dudi->id ? 'selected' : '' }}>{{ $dudi->nama_perusahaan }}</option>
                             @endforeach
                         </select>
                     </div>
-                    <div>
+                    <div x-data="{ guruFilter: '' }">
                         <label for="guru_id" class="mb-1 block text-xs font-semibold text-slate-600">Guru Pembimbing</label>
+                        <input type="search" x-model="guruFilter" placeholder="Cari Guru..." aria-label="Filter daftar Guru"
+                               class="mb-1.5 block w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none">
                         <select name="guru_id" id="guru_id"
                                 class="block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                             <option value="">Semua Guru</option>
                             @foreach($gurus as $guru)
-                                <option value="{{ $guru->id }}" {{ request('guru_id') == $guru->id ? 'selected' : '' }}>{{ $guru->nama }}</option>
+                                <option value="{{ $guru->id }}"
+                                        data-search="{{ strtolower($guru->nama) }}"
+                                        x-show="!guruFilter || $el.dataset.search.includes(guruFilter.toLowerCase()) || $el.selected"
+                                        {{ request('guru_id') == $guru->id ? 'selected' : '' }}>{{ $guru->nama }}</option>
                             @endforeach
                         </select>
                     </div>

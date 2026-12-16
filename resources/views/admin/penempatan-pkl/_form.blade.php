@@ -19,7 +19,7 @@
                 <h3 class="text-base font-bold text-slate-900">Informasi Penempatan PKL</h3>
                 <p class="mt-1 text-sm text-slate-500">Data penempatan siswa PKL</p>
             </div>
-            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-1 sm:grid-cols-2">
+            <div class="grid gap-px overflow-hidden rounded-b-2xl bg-slate-100 sm:grid-cols-2">
                 <div class="bg-white p-5" x-data="{
                     query: '',
                     open: false,
@@ -119,7 +119,7 @@
                     {{-- Selected student card --}}
                     <template x-if="selected">
                         <div class="mt-1.5 rounded-xl border border-blue-200 bg-blue-50 p-3">
-                            <div class="flex flex-col sm:flex-row gap-4 sm: sm: items-start gap-3">
+                            <div class="flex items-start justify-between gap-3">
                                 <div class="min-w-0">
                                     <p class="text-sm font-bold text-slate-900" x-text="selected.nama"></p>
                                     <p class="mt-1 text-xs text-slate-600">
@@ -143,15 +143,23 @@
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="bg-white p-5">
+                <div class="bg-white p-5" x-data="{ dudiSearch: '' }">
                     <label for="dudi_id" class="block text-sm font-semibold text-slate-700">
                         Perusahaan/DUDI <span class="text-red-500">*</span>
                     </label>
+                    <input type="search"
+                           x-model="dudiSearch"
+                           placeholder="Cari nama DUDI..."
+                           aria-label="Cari nama DUDI"
+                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200">
                     <select id="dudi_id" name="dudi_id" required
                             class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">-- Pilih DUDI --</option>
-                        @foreach(\App\Models\Dudi::with('activeShifts')->get() as $dudi)
-                            <option value="{{ $dudi->id }}" {{ old('dudi_id', $penempatanPkl->dudi_id ?? '') == $dudi->id ? 'selected' : '' }}>
+                        @foreach(\App\Models\Dudi::with('activeShifts')->orderBy('nama_perusahaan')->get() as $dudi)
+                            <option value="{{ $dudi->id }}"
+                                    data-search="{{ strtolower($dudi->nama_perusahaan . ' ' . ($dudi->bidang_usaha ?? '')) }}"
+                                    x-show="!dudiSearch || $el.dataset.search.includes(dudiSearch.toLowerCase()) || $el.selected"
+                                    {{ old('dudi_id', $penempatanPkl->dudi_id ?? '') == $dudi->id ? 'selected' : '' }}>
                                 {{ $dudi->nama_perusahaan }} {{ $dudi->is_shift ? '(Shift)' : '' }}
                             </option>
                         @endforeach
@@ -178,15 +186,23 @@
                         <p class="mt-1.5 text-sm text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
-                <div class="bg-white p-5">
+                <div class="bg-white p-5" x-data="{ guruSearch: '' }">
                     <label for="guru_id" class="block text-sm font-semibold text-slate-700">
                         Guru Pembimbing <span class="text-red-500">*</span>
                     </label>
+                    <input type="search"
+                           x-model="guruSearch"
+                           placeholder="Cari nama atau NIP guru..."
+                           aria-label="Cari nama atau NIP guru"
+                           class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder-slate-400 transition focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-200">
                     <select id="guru_id" name="guru_id" required
                             class="mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 shadow-sm transition focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
                         <option value="">-- Pilih Guru --</option>
-                        @foreach(\App\Models\Guru::all() as $guru)
-                            <option value="{{ $guru->id }}" {{ old('guru_id', $penempatanPkl->guru_id ?? '') == $guru->id ? 'selected' : '' }}>
+                        @foreach(\App\Models\Guru::orderBy('nama')->get() as $guru)
+                            <option value="{{ $guru->id }}"
+                                    data-search="{{ strtolower($guru->nama . ' ' . ($guru->nip ?? '')) }}"
+                                    x-show="!guruSearch || $el.dataset.search.includes(guruSearch.toLowerCase()) || $el.selected"
+                                    {{ old('guru_id', $penempatanPkl->guru_id ?? '') == $guru->id ? 'selected' : '' }}>
                                 {{ $guru->nama }} {{ $guru->nip ? '('.$guru->nip.')' : '' }}
                             </option>
                         @endforeach

@@ -110,12 +110,12 @@
                                         $mulai = $item->tanggal_mulai ?? $item->periodePKL?->tanggal_mulai;
                                         $selesai = $item->tanggal_selesai ?? $item->periodePKL?->tanggal_selesai;
                                     @endphp
-                                    <p class="font-bold text-slate-900">{{ $item->siswa->nama ?? '-' }}</p>
-                                    <p class="text-xs text-slate-500">NIS: {{ $item->siswa->nis ?: '-' }}</p>
-                                    <p class="mt-1 text-xs font-medium text-blue-600">{{ $item->siswa->kelas->nama ?? '-' }}@if($jurusanKode) - {{ $jurusanKode }}@endif</p>
+                                    <p class="font-bold text-slate-900">{{ $item->siswa?->nama ?? '-' }}</p>
+                                    <p class="text-xs text-slate-500">NIS: {{ $item->siswa?->nis ?: '-' }}</p>
+                                    <p class="mt-1 text-xs font-medium text-blue-600">{{ $item->siswa?->kelas?->nama ?? '-' }}@if($jurusanKode) - {{ $jurusanKode }}@endif</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-700">
-                                    <p class="font-semibold">{{ $item->dudi->nama_perusahaan ?? '-' }}</p>
+                                    <p class="font-semibold">{{ $item->dudi?->nama_perusahaan ?? '-' }}</p>
                                 </td>
                                 <td class="px-6 py-4 text-sm text-slate-500">
                                     <p>{{ $item->periodePKL?->nama ?? '-' }}</p>

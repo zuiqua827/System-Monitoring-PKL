@@ -73,7 +73,7 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="sm:col-span-2 lg:col-span-1 flex items-center gap-2">
                     <button type="submit" class="inline-flex items-center rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700">Filter</button>
                     @if(request()->anyFilled(['search', 'tanggal', 'status', 'periode_id']))
                         <a href="{{ route('guru.absensi.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50">Reset</a>

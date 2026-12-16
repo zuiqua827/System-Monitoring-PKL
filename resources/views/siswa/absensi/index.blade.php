@@ -609,7 +609,15 @@
                         lokasiEl.value = `${data.latitude}, ${data.longitude}`;
                     }
 
-                    document.getElementById('camera-form').submit();
+                    const cameraForm = document.getElementById('camera-form');
+                    if (cameraForm.dataset.submitting === 'true') {
+                        return false;
+                    }
+                    cameraForm.dataset.submitting = 'true';
+                    const confirmBtnEl = document.getElementById('btn-confirm');
+                    if (confirmBtnEl) confirmBtnEl.disabled = true;
+
+                    cameraForm.submit();
                     return true;
                 }
             });
@@ -640,7 +648,15 @@
                         camera.showStatus('Lokasi GPS belum terkunci. Pastikan GPS aktif lalu klik Coba Lagi GPS sebelum mengirim presensi.', 'error');
                         camera.getLocation().catch(function() {});
                     }
+                    return;
                 }
+                if (fallbackForm.dataset.submitting === 'true') {
+                    e.preventDefault();
+                    return;
+                }
+                fallbackForm.dataset.submitting = 'true';
+                const fbSubmit = document.getElementById('fallback-submit-btn');
+                if (fbSubmit) fbSubmit.disabled = true;
             });
         }
 

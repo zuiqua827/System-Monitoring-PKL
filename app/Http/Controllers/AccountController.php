@@ -65,7 +65,7 @@ class AccountController extends Controller
         $user = $request->user();
 
         $request->validate([
-            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', 'max:2048'],
         ]);
 
         $this->accountSettings->uploadAvatar($user, $request->file('avatar'));

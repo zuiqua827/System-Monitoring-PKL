@@ -60,7 +60,8 @@ class AccountSettingsService extends Service implements AccountSettingsServiceIn
                 Storage::disk('public')->delete($user->avatar);
             }
 
-            $extension = $file->getClientOriginalExtension() ?: 'jpg';
+            // Derive extension from inspected MIME type rather than trusting client filename
+            $extension = $file->extension() ?: 'jpg';
 
             $path = $file->storeAs(
                 'avatars',

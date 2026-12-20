@@ -64,7 +64,7 @@ class StoreAktivitasRequest extends FormRequest
             'status' => $isSuperAdmin
                 ? ['nullable', 'string', 'in:draft,menunggu_validasi,disetujui,ditolak']
                 : ['prohibited'],
-            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:8192'],
+            'foto_kegiatan' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'mimetypes:image/jpeg,image/png,image/webp', 'max:8192'],
         ];
     }
 

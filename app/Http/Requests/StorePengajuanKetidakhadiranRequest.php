@@ -26,7 +26,7 @@ class StorePengajuanKetidakhadiranRequest extends FormRequest
             'tanggal' => ['required', 'date'],
             'jenis' => ['required', 'in:izin,sakit'],
             'alasan' => ['required', 'string', 'min:5', 'max:500'],
-            'lampiran' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'lampiran' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'mimetypes:image/jpeg,image/png,image/webp,application/pdf', 'max:5120'],
         ];
     }
 

@@ -70,6 +70,11 @@ class AbsensiController extends Controller
             return redirect()
                 ->route('dudi.absensi.show', $absensi->id)
                 ->with('success', 'Status validasi kehadiran berhasil disimpan.');
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', $e->getMessage());
         } catch (\Throwable $e) {
             Log::error('Validasi absensi DUDI gagal: ' . $e->getMessage(), [
                 'dudi_id' => $dudi->id,
@@ -79,7 +84,7 @@ class AbsensiController extends Controller
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Gagal memvalidasi kehadiran: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan saat memvalidasi kehadiran. Silakan coba lagi.');
         }
     }
 
@@ -124,6 +129,10 @@ class AbsensiController extends Controller
                 ->with('success', "{$count} data kehadiran berhasil divalidasi.");
         } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
             throw $e;
+        } catch (\RuntimeException $e) {
+            return redirect()
+                ->back()
+                ->with('error', $e->getMessage());
         } catch (\Throwable $e) {
             Log::error('Bulk validasi absensi DUDI gagal: ' . $e->getMessage(), [
                 'dudi_id' => $dudi->id,
@@ -131,7 +140,7 @@ class AbsensiController extends Controller
 
             return redirect()
                 ->back()
-                ->with('error', 'Gagal memvalidasi kehadiran terpilih: ' . $e->getMessage());
+                ->with('error', 'Terjadi kesalahan saat memvalidasi kehadiran terpilih.');
         }
     }
 }

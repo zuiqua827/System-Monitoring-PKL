@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Enums\UserRole;
+use App\Models\Absensi;
 use App\Models\Dudi;
+use App\Models\DudiShift;
 use App\Models\Guru;
 use App\Models\Jurusan;
 use App\Models\Kelas;
@@ -183,7 +185,7 @@ class SecurityAuditRemediationTest extends TestCase
         $dudiUserB->assignRole(UserRole::DUDI->value);
         Dudi::create(['user_id' => $dudiUserB->id, 'nama_perusahaan' => 'PT B', 'status_aktif' => true]);
 
-        $shiftA = \App\Models\DudiShift::create([
+        $shiftA = DudiShift::create([
             'dudi_id' => $dudiA->id,
             'nama_shift' => 'Pagi',
             'jam_masuk' => '08:00:00',
@@ -220,7 +222,7 @@ class SecurityAuditRemediationTest extends TestCase
             'status' => 'aktif',
         ]);
 
-        $absensiA = \App\Models\Absensi::create([
+        $absensiA = Absensi::create([
             'penempatan_pkl_id' => $penempatanA->id,
             'tanggal' => '2026-12-15',
             'jam_masuk' => '08:00:00',
@@ -260,5 +262,56 @@ class SecurityAuditRemediationTest extends TestCase
         // 5. Cross-Siswa IDOR & privilege boundary checks (403)
         $this->actingAs($siswaUserB)->delete(route('siswa.ketidakhadiran.destroy', $pengajuanA->id))->assertForbidden();
         $this->actingAs($siswaUserA)->getJson(route('penilaian.ajax.attendance', $penempatanA->id))->assertForbidden();
+    }
+
+    public function test_upload_rejects_spoofed_extension_mime_mismatch_and_debug_false_hides_internal_errors(): void
+    {
+        $siswaUser = User::factory()->create();
+        $siswaUser->assignRole(UserRole::SISWA->value);
+        $jurusan = Jurusan::create(['kode' => 'MM', 'nama' => 'Multimedia', 'is_active' => true]);
+        $kelas = Kelas::create(['jurusan_id' => $jurusan->id, 'nama' => 'XII MM 1', 'tingkat' => 12, 'tahun_ajaran' => '2026/2027']);
+        $periode = PeriodePKL::create([
+            'nama' => 'Periode Mime',
+            'tahun_ajaran' => '2026/2027',
+            'tanggal_mulai' => '2026-07-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'Aktif',
+        ]);
+        $dudiUser = User::factory()->create();
+        $dudiUser->assignRole(UserRole::DUDI->value);
+        $dudi = Dudi::create(['user_id' => $dudiUser->id, 'nama_perusahaan' => 'PT Mime', 'status_aktif' => true]);
+        $guruUser = User::factory()->create();
+        $guruUser->assignRole(UserRole::GURU->value);
+        $guru = Guru::create(['user_id' => $guruUser->id, 'nip' => '198001012005011099', 'nama' => 'Guru Mime']);
+        $siswa = Siswa::create(['user_id' => $siswaUser->id, 'class_id' => $kelas->id, 'nis' => '2026099', 'nama' => 'Siswa Mime']);
+
+        PenempatanPKL::create([
+            'siswa_id' => $siswa->id,
+            'dudi_id' => $dudi->id,
+            'guru_id' => $guru->id,
+            'periode_pkl_id' => $periode->id,
+            'tanggal_mulai' => '2026-07-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'aktif',
+        ]);
+
+        // Spoofed plain text payload disguised with .jpg extension must fail MIME validation
+        $spoofed = UploadedFile::fake()->create('fake.jpg', 10, 'text/plain');
+
+        $this->actingAs($siswaUser)
+            ->post(route('siswa.ketidakhadiran.store'), [
+                'tanggal' => now('Asia/Jakarta')->toDateString(),
+                'jenis' => 'izin',
+                'alasan' => 'Uji file spoofed mime',
+                'lampiran' => $spoofed,
+            ])
+            ->assertSessionHasErrors('lampiran');
+
+        // Verify APP_DEBUG=false hides internal SQL/path details on JSON error responses
+        config()->set('app.debug', false);
+        $res = $this->actingAs($siswaUser)->getJson('/api/v1/nonexistent-endpoint-check');
+        $res->assertStatus(404);
+        $this->assertStringNotContainsString('SQLSTATE', $res->getContent());
+        $this->assertStringNotContainsString('C:\\laragon', $res->getContent());
     }
 }

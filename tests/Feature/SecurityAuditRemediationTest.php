@@ -164,4 +164,101 @@ class SecurityAuditRemediationTest extends TestCase
 
         $this->artisan('security:check-prod')->assertSuccessful();
     }
+
+    public function test_negative_authorization_and_cross_tenant_idor_across_roles(): void
+    {
+        $guruUserA = User::factory()->create();
+        $guruUserA->assignRole(UserRole::GURU->value);
+        $guruA = Guru::create(['user_id' => $guruUserA->id, 'nip' => '198001012005011011', 'nama' => 'Guru A']);
+
+        $guruUserB = User::factory()->create();
+        $guruUserB->assignRole(UserRole::GURU->value);
+        Guru::create(['user_id' => $guruUserB->id, 'nip' => '198001012005011012', 'nama' => 'Guru B']);
+
+        $dudiUserA = User::factory()->create();
+        $dudiUserA->assignRole(UserRole::DUDI->value);
+        $dudiA = Dudi::create(['user_id' => $dudiUserA->id, 'nama_perusahaan' => 'PT A', 'status_aktif' => true]);
+
+        $dudiUserB = User::factory()->create();
+        $dudiUserB->assignRole(UserRole::DUDI->value);
+        Dudi::create(['user_id' => $dudiUserB->id, 'nama_perusahaan' => 'PT B', 'status_aktif' => true]);
+
+        $shiftA = \App\Models\DudiShift::create([
+            'dudi_id' => $dudiA->id,
+            'nama_shift' => 'Pagi',
+            'jam_masuk' => '08:00:00',
+            'jam_pulang' => '16:00:00',
+            'toleransi_menit' => 15,
+            'is_active' => true,
+        ]);
+
+        $jurusan = Jurusan::create(['kode' => 'TKJ', 'nama' => 'TKJ', 'is_active' => true]);
+        $kelas = Kelas::create(['jurusan_id' => $jurusan->id, 'nama' => 'XII TKJ 1', 'tingkat' => 12, 'tahun_ajaran' => '2026/2027']);
+        $periode = PeriodePKL::create([
+            'nama' => 'Periode Uji',
+            'tahun_ajaran' => '2026/2027',
+            'tanggal_mulai' => '2026-07-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'Aktif',
+        ]);
+
+        $siswaUserA = User::factory()->create();
+        $siswaUserA->assignRole(UserRole::SISWA->value);
+        $siswaA = Siswa::create(['user_id' => $siswaUserA->id, 'class_id' => $kelas->id, 'nis' => '2026011', 'nama' => 'Siswa A']);
+
+        $siswaUserB = User::factory()->create();
+        $siswaUserB->assignRole(UserRole::SISWA->value);
+        Siswa::create(['user_id' => $siswaUserB->id, 'class_id' => $kelas->id, 'nis' => '2026012', 'nama' => 'Siswa B']);
+
+        $penempatanA = PenempatanPKL::create([
+            'siswa_id' => $siswaA->id,
+            'dudi_id' => $dudiA->id,
+            'guru_id' => $guruA->id,
+            'periode_pkl_id' => $periode->id,
+            'tanggal_mulai' => '2026-07-01',
+            'tanggal_selesai' => '2026-12-31',
+            'status' => 'aktif',
+        ]);
+
+        $absensiA = \App\Models\Absensi::create([
+            'penempatan_pkl_id' => $penempatanA->id,
+            'tanggal' => '2026-12-15',
+            'jam_masuk' => '08:00:00',
+            'status' => 'hadir',
+            'status_validasi' => 'menunggu_validasi',
+        ]);
+
+        $pengajuanA = PengajuanKetidakhadiran::create([
+            'penempatan_pkl_id' => $penempatanA->id,
+            'tanggal' => '2026-12-16',
+            'jenis' => 'izin',
+            'alasan' => 'Keperluan keluarga',
+            'status' => 'menunggu',
+        ]);
+
+        // 1. Unauthenticated access blocked
+        $this->delete(route('admin.jurusan.force-delete', $jurusan->id))->assertRedirect(route('login'));
+        $this->get(route('admin.laporan.siswa.export.pdf'))->assertRedirect(route('login'));
+        $this->post(route('dudi.absensi.bulk-verify'), ['ids' => [$absensiA->id], 'status_validasi' => 'disetujui'])->assertRedirect(route('login'));
+
+        // 2. Non-Admin blocked from Admin force-delete & export routes (403)
+        $this->actingAs($guruUserB)->delete(route('admin.jurusan.force-delete', $jurusan->id))->assertForbidden();
+        $this->actingAs($dudiUserB)->get(route('admin.laporan.siswa.export.excel'))->assertForbidden();
+        $this->actingAs($siswaUserA)->get(route('admin.laporan.absensi.export.pdf'))->assertForbidden();
+
+        // 3. Cross-DUDI IDOR checks (403)
+        $this->actingAs($dudiUserB)->get(route('dudi.ketidakhadiran.show', $pengajuanA->id))->assertForbidden();
+        $this->actingAs($dudiUserB)->post(route('dudi.ketidakhadiran.process', $pengajuanA->id), ['status' => 'disetujui'])->assertForbidden();
+        $this->actingAs($dudiUserB)->delete(route('dudi.shifts.destroy', $shiftA->id))->assertForbidden();
+        $this->actingAs($dudiUserB)->post(route('dudi.absensi.bulk-verify'), ['ids' => [$absensiA->id], 'status_validasi' => 'disetujui'])->assertForbidden();
+        $this->actingAs($dudiUserB)->getJson(route('penilaian.ajax.attendance', $penempatanA->id))->assertForbidden();
+
+        // 4. Cross-Guru IDOR checks (403)
+        $this->actingAs($guruUserB)->get(route('guru.penempatan-pkl.location.edit', $penempatanA->id))->assertForbidden();
+        $this->actingAs($guruUserB)->getJson(route('penilaian.ajax.attendance', $penempatanA->id))->assertForbidden();
+
+        // 5. Cross-Siswa IDOR & privilege boundary checks (403)
+        $this->actingAs($siswaUserB)->delete(route('siswa.ketidakhadiran.destroy', $pengajuanA->id))->assertForbidden();
+        $this->actingAs($siswaUserA)->getJson(route('penilaian.ajax.attendance', $penempatanA->id))->assertForbidden();
+    }
 }

@@ -118,7 +118,7 @@ class AbsensiController extends Controller
 
             $count = $this->absensiService->bulkValidateByDudi(
                 $dudi->id,
-                $items->pluck('id')->all(),
+                array_values($items->pluck('id')->map(fn ($id): int => (int) $id)->all()),
                 $validated['status_validasi'],
                 $validated['catatan_validasi'] ?? null,
                 $user->id,

@@ -32,12 +32,12 @@ class PengajuanLampiranController extends Controller
         if ($user->hasRole(UserRole::SUPER_ADMIN->value)) {
             $authorized = true;
         } elseif ($user->hasRole(UserRole::SISWA->value)) {
-            $authorized = $penempatan !== null && $user->siswa !== null && (int) $penempatan->siswa_id === (int) $user->siswa->id;
+            $authorized = $user->siswa !== null && (int) $penempatan->siswa_id === (int) $user->siswa->id;
         } elseif ($user->hasRole(UserRole::DUDI->value)) {
             $dudi = $user->getEffectiveDudi() ?? $user->dudi;
-            $authorized = $penempatan !== null && $dudi !== null && (int) $penempatan->dudi_id === (int) $dudi->id;
+            $authorized = $dudi !== null && (int) $penempatan->dudi_id === (int) $dudi->id;
         } elseif ($user->hasRole(UserRole::GURU->value)) {
-            $authorized = $penempatan !== null && $user->guru !== null && (int) $penempatan->guru_id === (int) $user->guru->id;
+            $authorized = $user->guru !== null && (int) $penempatan->guru_id === (int) $user->guru->id;
         }
 
         if (! $authorized) {

@@ -118,17 +118,18 @@ class SuperAdminSeeder extends Seeder
 
     private function readEnv(string $key): ?string
     {
-        $val = env($key);
-        if (is_string($val) && $val !== '') {
-            return $val;
-        }
-
         $getenv = getenv($key);
         if (is_string($getenv) && $getenv !== '') {
             return $getenv;
         }
 
-        return isset($_ENV[$key]) && is_string($_ENV[$key]) ? $_ENV[$key] : null;
+        if (isset($_ENV[$key]) && is_string($_ENV[$key]) && $_ENV[$key] !== '') {
+            return $_ENV[$key];
+        }
+
+        return isset($_SERVER[$key]) && is_string($_SERVER[$key]) && $_SERVER[$key] !== ''
+            ? $_SERVER[$key]
+            : null;
     }
 
     private function envBool(string $key, bool $default): bool

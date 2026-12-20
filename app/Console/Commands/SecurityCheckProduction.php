@@ -35,12 +35,12 @@ class SecurityCheckProduction extends Command
         }
 
         $waEnabled = (bool) config('pkl.notifikasi.whatsapp_enabled', false);
-        $waKey = trim((string) env('WA_GATEWAY_API_KEY', ''));
+        $waKey = trim((string) config('pkl.notifikasi.whatsapp_api_key', ''));
         if ($waEnabled && strlen($waKey) < 16) {
             $failures[] = 'WA_GATEWAY_API_KEY / GATEWAY_AUTH_TOKEN wajib diisi minimal 16 karakter saat WhatsApp aktif.';
         }
 
-        $corsOrigin = trim((string) env('CORS_ORIGIN', ''));
+        $corsOrigin = trim((string) config('pkl.notifikasi.cors_origin', ''));
         if ($corsOrigin === '*') {
             $failures[] = 'CORS_ORIGIN tidak boleh menggunakan wildcard (*).';
         }

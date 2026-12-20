@@ -108,6 +108,8 @@ return [
         'email_enabled' => (bool) env('PKL_NOTIFY_EMAIL', true),
         'whatsapp_enabled' => (bool) env('PKL_NOTIFY_WHATSAPP', false),
         'whatsapp_gateway_url' => env('PKL_WHATSAPP_GATEWAY_URL'),
+        'whatsapp_api_key' => env('WA_GATEWAY_API_KEY'),
+        'cors_origin' => env('CORS_ORIGIN', ''),
     ],
 
     /*

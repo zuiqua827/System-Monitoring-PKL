@@ -57,7 +57,10 @@ class UserAuthenticationService extends Service implements UserAuthenticationSer
 
     public function updatePassword(User $user, string $password): void
     {
-        $this->users->updatePassword($user, Hash::make($password));
+        $this->transaction(function () use ($user, $password): void {
+            $this->users->updatePassword($user, Hash::make($password));
+            $this->revokeActiveSessionsAndTokens($user);
+        });
     }
 
     /**
@@ -72,7 +75,37 @@ class UserAuthenticationService extends Service implements UserAuthenticationSer
             $this->users->update($user, [
                 'must_change_password' => false,
             ]);
+
+            $this->revokeActiveSessionsAndTokens($user);
         });
+    }
+
+    /**
+     * Rotate remember_token and revoke other active database sessions / API tokens.
+     */
+    public function revokeActiveSessionsAndTokens(User $user): void
+    {
+        $user->forceFill([
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        if (config('session.driver') === 'database') {
+            $sessionTable = (string) config('session.table', 'sessions');
+            if (\Illuminate\Support\Facades\Schema::hasTable($sessionTable)) {
+                $currentSessionId = session()->isStarted() ? session()->getId() : null;
+                \Illuminate\Support\Facades\DB::table($sessionTable)
+                    ->where('user_id', $user->id)
+                    ->when($currentSessionId, fn ($q, $id) => $q->where('id', '!=', $id))
+                    ->delete();
+            }
+        }
+
+        if (\Illuminate\Support\Facades\Schema::hasTable('personal_access_tokens')) {
+            \Illuminate\Support\Facades\DB::table('personal_access_tokens')
+                ->where('tokenable_type', $user->getMorphClass())
+                ->where('tokenable_id', $user->id)
+                ->delete();
+        }
     }
 
     public function confirmPassword(User $user, string $password): bool

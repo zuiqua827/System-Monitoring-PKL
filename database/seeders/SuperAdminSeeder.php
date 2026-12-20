@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Database\Seeders;
 
 use App\Enums\UserRole;
@@ -12,8 +14,45 @@ use Spatie\Permission\PermissionRegistrar;
 
 class SuperAdminSeeder extends Seeder
 {
+    /**
+     * Daftar password lemah yang dilarang untuk akun Super Admin.
+     *
+     * @var list<string>
+     */
+    private const FORBIDDEN_PASSWORDS = [
+        'password',
+        'password123',
+        'password1234',
+        '12345678',
+        '123456789012',
+        'admin123',
+        'admin12345678',
+        'superadmin',
+        'superadmin123',
+        'qwerty123456',
+    ];
+
     public function run(): void
     {
+        if (app()->isProduction() && ! $this->envBool('SUPERADMIN_SEED_ALLOW_PRODUCTION', false)) {
+            throw new RuntimeException(
+                'SuperAdminSeeder diblokir di environment production. '
+                . 'Gunakan akun yang sudah ada atau set SUPERADMIN_SEED_ALLOW_PRODUCTION=true secara eksplisit hanya saat bootstrap awal.'
+            );
+        }
+
+        $email = trim((string) $this->readEnv('SUPERADMIN_EMAIL'));
+        $password = (string) $this->readEnv('SUPERADMIN_PASSWORD');
+        $name = trim((string) ($this->readEnv('SUPERADMIN_NAME') ?: 'Super Administrator'));
+
+        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new RuntimeException(
+                'SUPERADMIN_EMAIL wajib diisi dengan format email yang valid sebelum menjalankan SuperAdminSeeder.'
+            );
+        }
+
+        $this->validatePassword($password);
+
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $role = Role::firstOrCreate([
@@ -22,7 +61,7 @@ class SuperAdminSeeder extends Seeder
         ]);
 
         /** @var User|null $user */
-        $user = User::where('email', 'simon@gmail.com')->first();
+        $user = User::where('email', $email)->first();
 
         if ($user !== null) {
             $updates = [];
@@ -32,57 +71,27 @@ class SuperAdminSeeder extends Seeder
             if ($user->email_verified_at === null) {
                 $updates['email_verified_at'] = now();
             }
-            if (! empty($updates)) {
+            if ($updates !== []) {
                 $user->forceFill($updates)->save();
             }
         } else {
             $existingSuperAdmins = User::role(UserRole::SUPER_ADMIN->value)->get();
-            $superAdminCount = $existingSuperAdmins->count();
-
-            if ($superAdminCount > 1) {
+            if ($existingSuperAdmins->isNotEmpty()) {
+                $existingEmails = $existingSuperAdmins->pluck('email')->implode(', ');
                 throw new RuntimeException(
-                    "Konflik identitas Super Admin: Ditemukan {$superAdminCount} akun ber-role Super Admin tanpa adanya akun simon@gmail.com. " .
-                    "Email akun Super Admin yang sudah ada tidak boleh diubah secara otomatis."
+                    "Konflik identitas Super Admin: Sudah terdapat akun Super Admin [{$existingEmails}]. "
+                    . 'Email akun Super Admin yang sudah ada tidak boleh diubah secara otomatis.'
                 );
             }
 
-            if ($superAdminCount === 1) {
-                /** @var User $singleAdmin */
-                $singleAdmin = $existingSuperAdmins->first();
-                if ($singleAdmin->email === 'admin@monitoringpkl.test') {
-                    $user = $singleAdmin;
-                    $user->forceFill([
-                        'email' => 'simon@gmail.com',
-                        'role_id' => $role->id,
-                        'email_verified_at' => $user->email_verified_at ?? now(),
-                    ])->save();
-                } else {
-                    throw new RuntimeException(
-                        "Konflik identitas Super Admin: Ditemukan akun Super Admin dengan email [{$singleAdmin->email}]. " .
-                        "Email akun Super Admin lain tidak boleh diubah secara otomatis menjadi simon@gmail.com."
-                    );
-                }
-            } else {
-                /** @var User|null $legacyAdmin */
-                $legacyAdmin = User::where('email', 'admin@monitoringpkl.test')->first();
-                if ($legacyAdmin !== null) {
-                    $user = $legacyAdmin;
-                    $user->forceFill([
-                        'email' => 'simon@gmail.com',
-                        'role_id' => $role->id,
-                        'email_verified_at' => $user->email_verified_at ?? now(),
-                    ])->save();
-                } else {
-                    $user = User::create([
-                        'name' => 'Super Administrator',
-                        'email' => 'simon@gmail.com',
-                        'email_verified_at' => now(),
-                        'password' => Hash::make('password'),
-                        'role_id' => $role->id,
-                        'must_change_password' => false,
-                    ]);
-                }
-            }
+            $user = User::create([
+                'name' => $name,
+                'email' => $email,
+                'email_verified_at' => now(),
+                'password' => Hash::make($password),
+                'role_id' => $role->id,
+                'must_change_password' => $this->envBool('SUPERADMIN_MUST_CHANGE_PASSWORD', true),
+            ]);
         }
 
         if (! $user->hasRole(UserRole::SUPER_ADMIN->value)) {
@@ -90,5 +99,45 @@ class SuperAdminSeeder extends Seeder
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    private function validatePassword(string $password): void
+    {
+        if (strlen($password) < 12) {
+            throw new RuntimeException(
+                'SUPERADMIN_PASSWORD wajib diisi minimal 12 karakter (tidak ada password default).'
+            );
+        }
+
+        if (in_array(strtolower(trim($password)), self::FORBIDDEN_PASSWORDS, true)) {
+            throw new RuntimeException(
+                'SUPERADMIN_PASSWORD terlalu lemah dan tidak diizinkan.'
+            );
+        }
+    }
+
+    private function readEnv(string $key): ?string
+    {
+        $val = env($key);
+        if (is_string($val) && $val !== '') {
+            return $val;
+        }
+
+        $getenv = getenv($key);
+        if (is_string($getenv) && $getenv !== '') {
+            return $getenv;
+        }
+
+        return isset($_ENV[$key]) && is_string($_ENV[$key]) ? $_ENV[$key] : null;
+    }
+
+    private function envBool(string $key, bool $default): bool
+    {
+        $raw = $this->readEnv($key);
+        if ($raw === null || $raw === '') {
+            return $default;
+        }
+
+        return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
     }
 }

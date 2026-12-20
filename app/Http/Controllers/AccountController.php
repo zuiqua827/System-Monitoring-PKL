@@ -127,6 +127,8 @@ class AccountController extends Controller
                 ->with('error', 'Password saat ini tidak sesuai.');
         }
 
+        $request->session()->regenerate();
+
         return redirect()
             ->route('account.index')
             ->with('success', 'Password berhasil diubah.');

@@ -91,6 +91,10 @@ Route::get('/dashboard', function () {
     return redirect($redirectUrl);
 })->middleware(['auth', 'verified'])->name('dashboard');
 
+Route::get('/ketidakhadiran/{pengajuan}/lampiran', \App\Http\Controllers\PengajuanLampiranController::class)
+    ->middleware(['auth', 'verified'])
+    ->name('ketidakhadiran.lampiran');
+
 /*
 |--------------------------------------------------------------------------
 | Super Admin Routes

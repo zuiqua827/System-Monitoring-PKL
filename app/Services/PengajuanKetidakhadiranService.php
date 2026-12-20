@@ -308,6 +308,7 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
         });
 
         if ($deleted && $lampiranPath) {
+            Storage::disk('local')->delete($lampiranPath);
             Storage::disk('public')->delete($lampiranPath);
         }
 
@@ -328,6 +329,7 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
     public function destroy(Model $model): bool
     {
         if ($model->lampiran) {
+            Storage::disk('local')->delete($model->lampiran);
             Storage::disk('public')->delete($model->lampiran);
         }
         return $this->pengajuanRepository->delete($model);
@@ -347,6 +349,7 @@ class PengajuanKetidakhadiranService extends Service implements PengajuanKetidak
     public function forceDelete(Model $model): bool
     {
         if ($model->lampiran) {
+            Storage::disk('local')->delete($model->lampiran);
             Storage::disk('public')->delete($model->lampiran);
         }
         return $this->pengajuanRepository->forceDelete($model);

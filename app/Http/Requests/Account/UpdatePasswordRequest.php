@@ -26,7 +26,7 @@ class UpdatePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string'],
-            ...$this->passwordRules(),
+            'password' => $this->passwordRules(),
         ];
     }
 }

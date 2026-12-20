@@ -111,7 +111,12 @@ class AccountSettingsService extends Service implements AccountSettingsServiceIn
 
         $this->transaction(function () use ($user, $newPassword): void {
             $this->users->updatePassword($user, Hash::make($newPassword));
-            $this->users->update($user, ['must_change_password' => false]);
+            $user->forceFill([
+                'must_change_password' => false,
+                'remember_token' => \Illuminate\Support\Str::random(60),
+            ])->save();
+
+            app(\App\Services\UserAuthenticationService::class)->revokeActiveSessionsAndTokens($user);
         });
 
         return true;

@@ -134,7 +134,7 @@ class PengajuanKetidakhadiranController extends Controller
             $data['tanggal'] = $tanggalPengajuan->toDateString();
 
             if ($request->hasFile('lampiran')) {
-                $storedLampiranPath = $request->file('lampiran')->store('pengajuan_ketidakhadiran', 'public');
+                $storedLampiranPath = $request->file('lampiran')->store('pengajuan_ketidakhadiran', 'local');
                 $data['lampiran'] = $storedLampiranPath;
             }
 
@@ -145,13 +145,13 @@ class PengajuanKetidakhadiranController extends Controller
                 ->with('success', 'Pengajuan ' . ucfirst((string) $pengajuan->jenis) . ' untuk tanggal ' . $pengajuan->tanggal->format('d/m/Y') . ' berhasil dikirim dan menunggu persetujuan DUDI.');
         } catch (\RuntimeException $e) {
             if ($storedLampiranPath !== null) {
-                Storage::disk('public')->delete($storedLampiranPath);
+                Storage::disk('local')->delete($storedLampiranPath);
             }
 
             return redirect()->back()->with('error', $e->getMessage())->withInput();
         } catch (\Throwable $e) {
             if ($storedLampiranPath !== null) {
-                Storage::disk('public')->delete($storedLampiranPath);
+                Storage::disk('local')->delete($storedLampiranPath);
             }
 
             Log::error('Gagal mengirim pengajuan ketidakhadiran: ' . $e->getMessage(), [

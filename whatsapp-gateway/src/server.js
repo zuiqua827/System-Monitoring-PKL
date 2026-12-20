@@ -14,6 +14,7 @@
 
 import express from 'express';
 import cors from 'cors';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import { gateway } from './baileys.js';
 
@@ -21,16 +22,43 @@ dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const AUTH_TOKEN = process.env.GATEWAY_AUTH_TOKEN || process.env.API_KEY || null;
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || (IS_PRODUCTION ? '' : 'http://127.0.0.1:8000,http://localhost:8000'))
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 
-app.use(cors());
+if (IS_PRODUCTION) {
+  if (!AUTH_TOKEN || AUTH_TOKEN.length < 16) {
+    console.error('[FATAL] NODE_ENV=production mewajibkan GATEWAY_AUTH_TOKEN minimal 16 karakter.');
+    process.exit(1);
+  }
+  if (ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes('*')) {
+    console.error('[FATAL] NODE_ENV=production mewajibkan CORS_ORIGIN spesifik (tidak boleh kosong atau "*").');
+    process.exit(1);
+  }
+}
+
+app.use(cors({
+  origin(origin, callback) {
+    // Allow non-browser server-to-server calls (no Origin header) and allowlisted origins
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
+}));
 app.use(express.json());
 
 
-// API Key / Bearer Token authentication middleware
+// API Key / Bearer Token authentication middleware (fail-closed)
 const authenticateApiKey = (req, res, next) => {
   if (!AUTH_TOKEN) {
-    return next();
+    return res.status(503).json({
+      success: false,
+      error: 'Service Unavailable: GATEWAY_AUTH_TOKEN belum dikonfigurasi.',
+    });
   }
 
   const authHeader = req.headers['authorization'];
@@ -39,8 +67,14 @@ const authenticateApiKey = (req, res, next) => {
     bearerToken = authHeader.substring(7).trim();
   }
 
-  const clientKey = req.headers['x-api-key'] || bearerToken || req.query.api_key;
-  if (clientKey !== AUTH_TOKEN) {
+  const clientKey = req.headers['x-api-key'] || bearerToken || '';
+  const expectedBuf = Buffer.from(String(AUTH_TOKEN));
+  const receivedBuf = Buffer.from(String(clientKey));
+
+  if (
+    expectedBuf.length !== receivedBuf.length ||
+    !crypto.timingSafeEqual(expectedBuf, receivedBuf)
+  ) {
     return res.status(401).json({
       success: false,
       error: 'Unauthorized: Kunci API/Token tidak valid.',

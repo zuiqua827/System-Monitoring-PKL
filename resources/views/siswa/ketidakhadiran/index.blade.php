@@ -207,7 +207,7 @@
                                 </td>
                                 <td class="px-4 py-3.5 text-sm">
                                     @if($p->lampiran)
-                                        <a href="{{ Storage::url($p->lampiran) }}" target="_blank" rel="noopener" class="font-semibold text-blue-600 hover:underline">Lihat</a>
+                                        <a href="{{ route('ketidakhadiran.lampiran', $p->id) }}" target="_blank" rel="noopener" class="font-semibold text-blue-600 hover:underline">Lihat</a>
                                     @else
                                         -
                                     @endif

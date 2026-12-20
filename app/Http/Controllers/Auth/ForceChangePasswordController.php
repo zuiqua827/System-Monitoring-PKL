@@ -57,6 +57,9 @@ class ForceChangePasswordController extends Controller
             newPassword: (string) $request->validated('password'),
         );
 
+        $request->session()->regenerate();
+        $request->session()->forget('auth_via_sso');
+
         return redirect(RoleRedirectHelper::getDashboardUrl($user))
             ->with('status', 'Password berhasil diubah. Selamat datang!');
     }

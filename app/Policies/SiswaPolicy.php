@@ -50,7 +50,7 @@ class SiswaPolicy
         }
 
         if ($user->hasRole('DUDI')) {
-            $dudi = $user->dudi;
+            $dudi = $user->getEffectiveDudi() ?? $user->dudi;
             return $dudi !== null && $siswa->penempatan()->where('dudi_id', $dudi->id)->exists();
         }
 

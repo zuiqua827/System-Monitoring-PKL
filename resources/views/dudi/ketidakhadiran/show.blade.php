@@ -82,7 +82,7 @@
                     <div class="sm:col-span-2">
                         <dt class="text-sm font-medium text-slate-500">Lampiran</dt>
                         <dd class="mt-2 text-sm text-slate-900">
-                            <a href="{{ Storage::url($pengajuan->lampiran) }}" target="_blank" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 hover:bg-slate-50">
+                            <a href="{{ route('ketidakhadiran.lampiran', $pengajuan->id) }}" target="_blank" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 hover:bg-slate-50">
                                 <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.182 15.182a4.5 4.5 0 01-6.364 0M21 12a9 9 0 11-18 0 9 9 0 0118 0zM9.75 9.75c0 .414-.168.75-.375.75S9 10.164 9 9.75 9.168 9 9.375 9s.375.336.375.75zm3.625 0c0 .414-.168.75-.375.75s-.375-.336-.375-.75.168-.75.375-.75.375.336.375.75z" />
                                 </svg>

@@ -25,6 +25,8 @@ class ForceDeleteIntegrityTest extends TestCase
         parent::setUp();
         // Setup base roles needed by models
         $this->seed(RoleAndPermissionSeeder::class);
+        putenv('SUPERADMIN_EMAIL=superadmin-test@example.test');
+        putenv('SUPERADMIN_PASSWORD=ForceDeleteTest#2026');
         $this->seed(SuperAdminSeeder::class);
 
         $this->jurusanService = app(JurusanServiceInterface::class);

@@ -29,6 +29,9 @@ class PasswordController extends Controller
             password: (string) $request->validated('password'),
         );
 
+        $request->session()->regenerate();
+        $request->session()->forget('auth_via_sso');
+
         return back()->with('status', 'password-updated');
     }
 }

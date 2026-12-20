@@ -93,19 +93,26 @@ class SipintuSsoController extends Controller
         }
         $code = trim($code);
 
-        if ($request->session()->has('sso_state')) {
-            $expectedState = (string) $request->session()->pull('sso_state');
-            $incomingStateRaw = $request->query('state');
-            $incomingState = is_string($incomingStateRaw) ? $incomingStateRaw : '';
+        if (! $request->session()->has('sso_state')) {
+            Log::warning('SiPintu SSO callback rejected: missing sso_state in session (potential Login CSRF)');
 
-            if (! hash_equals($expectedState, $incomingState)) {
-                Log::warning('SiPintu SSO callback state mismatch detected (potential CSRF)');
+            return $this->rejectToLogin(
+                $request,
+                'Sesi login SSO tidak valid atau telah kedaluwarsa. Silakan ulangi login.',
+            );
+        }
 
-                return $this->rejectToLogin(
-                    $request,
-                    'Sesi login SSO tidak valid (state mismatch). Silakan coba lagi.',
-                );
-            }
+        $expectedState = (string) $request->session()->pull('sso_state');
+        $incomingStateRaw = $request->query('state');
+        $incomingState = is_string($incomingStateRaw) ? $incomingStateRaw : '';
+
+        if (! hash_equals($expectedState, $incomingState)) {
+            Log::warning('SiPintu SSO callback state mismatch detected (potential CSRF)');
+
+            return $this->rejectToLogin(
+                $request,
+                'Sesi login SSO tidak valid (state mismatch). Silakan coba lagi.',
+            );
         }
 
         $consumedKey = 'sso_code_consumed:'.hash('sha256', $code);

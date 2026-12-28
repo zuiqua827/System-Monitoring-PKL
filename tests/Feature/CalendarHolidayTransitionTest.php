@@ -201,4 +201,113 @@ class CalendarHolidayTransitionTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_round_trip_masuk_to_libur_to_masuk_protects_past_dates_and_activates_future_dates(): void
+    {
+        // Today = Wednesday 2026-12-16
+        Carbon::setTestNow(Carbon::create(2026, 12, 16, 9, 0, 0, 'Asia/Jakarta'));
+
+        try {
+            // Seed hadir for Mon 7, Tue 8, Thu 10, Fri 11, Mon 14, Tue 15 (skip Wed 9 on purpose)
+            foreach (['2026-12-07', '2026-12-08', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'] as $date) {
+                Absensi::create([
+                    'penempatan_pkl_id' => $this->penempatan->id,
+                    'tanggal' => $date,
+                    'jam_masuk' => '07:55:00',
+                    'status' => 'hadir',
+                    'status_validasi' => 'disetujui',
+                ]);
+            }
+
+            // Step 1: Wednesday starts as MASUK -> change Wednesday to LIBUR
+            $liburSchedule = [];
+            foreach (DudiOperationalHour::DAY_SLUGS as $day => $slug) {
+                $isOff = in_array($day, [Carbon::WEDNESDAY, Carbon::SATURDAY, Carbon::SUNDAY], true);
+                $liburSchedule[$day] = [
+                    'is_libur' => $isOff,
+                    'jam_masuk' => $isOff ? null : '08:00',
+                    'jam_pulang' => $isOff ? null : '16:00',
+                    'toleransi_menit' => 15,
+                ];
+            }
+            $this->dudi->syncDailyOperationalHours($liburSchedule, false, $this->dudiUser->id);
+
+            // Step 2: Change Wednesday BACK from LIBUR -> MASUK on 2026-12-16
+            $masukSchedule = [];
+            foreach (DudiOperationalHour::DAY_SLUGS as $day => $slug) {
+                $isOff = in_array($day, [Carbon::SATURDAY, Carbon::SUNDAY], true);
+                $masukSchedule[$day] = [
+                    'is_libur' => $isOff,
+                    'jam_masuk' => $isOff ? null : '08:00',
+                    'jam_pulang' => $isOff ? null : '16:00',
+                    'toleransi_menit' => 15,
+                ];
+            }
+            $this->dudi->syncDailyOperationalHours($masukSchedule, false, $this->dudiUser->id);
+
+            // Past Wednesdays (Dec 2 & Dec 9) MUST NOT become fake Alfa!
+            /** @var AbsensiServiceInterface $absensiService */
+            $absensiService = app(AbsensiServiceInterface::class);
+            $rekapDec = $absensiService->getRekapAbsensiBulanan($this->penempatan, 12, 2026);
+            $this->assertArrayNotHasKey('2026-12-09', $rekapDec['by_date']);
+            $this->assertFalse($this->dudi->fresh()->isHariOperasionalOnDate(Carbon::parse('2026-12-09', 'Asia/Jakarta')));
+
+            // Future Wednesday (Dec 23) MUST be active operational day!
+            $this->assertTrue($this->dudi->fresh()->isHariOperasionalOnDate(Carbon::parse('2026-12-23', 'Asia/Jakarta')));
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_resync_calendar_command_dry_run_and_safe_soft_delete_without_touching_real_logs(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 16, 9, 0, 0, 'Asia/Jakarta'));
+
+        try {
+            // Real check-in on Dec 14 (must NEVER be touched)
+            $realHadir = Absensi::create([
+                'penempatan_pkl_id' => $this->penempatan->id,
+                'tanggal' => '2026-12-14',
+                'jam_masuk' => '07:55:00',
+                'status' => 'hadir',
+                'status_validasi' => 'disetujui',
+            ]);
+
+            // Stale auto-alpha on Dec 15, which is then declared a holiday
+            $staleAlpha = Absensi::create([
+                'penempatan_pkl_id' => $this->penempatan->id,
+                'tanggal' => '2026-12-15',
+                'status' => 'alpha',
+                'status_validasi' => 'disetujui',
+            ]);
+
+            HariLibur::create(['tanggal' => '2026-12-15', 'nama' => 'Libur Khusus']);
+
+            // Dry-run leaves staleAlpha intact
+            $this->artisan('attendance:resync-calendar', [
+                '--from' => '2026-12-14',
+                '--to' => '2026-12-15',
+                '--dry-run' => true,
+            ])->assertSuccessful();
+            $this->assertNull($staleAlpha->fresh()->deleted_at);
+
+            // Real execution soft-deletes staleAlpha, preserves realHadir, and records AuditLog
+            $this->artisan('attendance:resync-calendar', [
+                '--from' => '2026-12-14',
+                '--to' => '2026-12-15',
+            ])->assertSuccessful();
+
+            $this->assertSoftDeleted('absensi', ['id' => $staleAlpha->id]);
+            $this->assertNotNull(Absensi::find($realHadir->id));
+            $this->assertDatabaseHas('audit_logs', ['action' => 'resync_calendar_attendance']);
+
+            // Idempotent re-run
+            $this->artisan('attendance:resync-calendar', [
+                '--from' => '2026-12-14',
+                '--to' => '2026-12-15',
+            ])->assertSuccessful();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

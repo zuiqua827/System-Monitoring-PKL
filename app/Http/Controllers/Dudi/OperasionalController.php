@@ -82,7 +82,7 @@ class OperasionalController extends Controller
             $dudi->syncDailyOperationalHours(
                 $data['daily_hours'],
                 $request->boolean('retroactive_confirm'),
-                Auth::id(),
+                Auth::id() !== null ? (int) Auth::id() : null,
             );
         }
 

@@ -116,9 +116,7 @@ class MarkAlfaAbsensi extends Command
 
         foreach ($penempatans as $penempatan) {
             $dudi = $penempatan->dudi;
-            $isOperational = $dudi !== null
-                ? $dudi->isHariOperasionalOnDate($targetDate)
-                : !$targetDate->isWeekend();
+            $isOperational = $dudi->isHariOperasionalOnDate($targetDate);
 
             if (!$isOperational) {
                 continue;

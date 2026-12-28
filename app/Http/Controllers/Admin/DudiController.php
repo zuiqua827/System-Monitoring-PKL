@@ -227,7 +227,7 @@ class DudiController extends Controller
             $dudi->syncDailyOperationalHours(
                 $data['daily_hours'],
                 $request->boolean('retroactive_confirm'),
-                \Illuminate\Support\Facades\Auth::id(),
+                \Illuminate\Support\Facades\Auth::id() !== null ? (int) \Illuminate\Support\Facades\Auth::id() : null,
             );
         }
 

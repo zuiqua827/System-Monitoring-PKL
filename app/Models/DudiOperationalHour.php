@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  */
 class DudiOperationalHour extends Model
 {
+    /** @use HasFactory<\Illuminate\Database\Eloquent\Factories\Factory<self>> */
     use HasFactory;
 
     protected $table = 'dudi_operational_hours';

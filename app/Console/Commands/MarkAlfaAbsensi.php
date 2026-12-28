@@ -56,15 +56,25 @@ class MarkAlfaAbsensi extends Command
             return 0;
         }
 
-        // 1. Tutup check-out yang menggantung pada tanggal target (lewati shift malam/overnight)
+        // 1. Tutup check-out yang menggantung pada tanggal target (lewati shift malam yang masih dalam window 2 hari)
+        $overnightCutoff = Carbon::now($timezone)->subDays(2)->format('Y-m-d');
         $hangingAbsensis = Absensi::query()
-            ->whereDate('tanggal', $dateFormatted)
+            ->where(function ($q) use ($dateFormatted, $overnightCutoff): void {
+                $q->where(function ($inner) use ($dateFormatted): void {
+                    $inner->whereDate('tanggal', $dateFormatted)
+                        ->whereDoesntHave('shift', function ($sq): void {
+                            $sq->where('is_overnight', true);
+                        });
+                })->orWhere(function ($inner) use ($overnightCutoff): void {
+                    $inner->whereDate('tanggal', '<=', $overnightCutoff)
+                        ->whereHas('shift', function ($sq): void {
+                            $sq->where('is_overnight', true);
+                        });
+                });
+            })
             ->whereNotNull('jam_masuk')
             ->whereNull('jam_keluar')
             ->where('lupa_checkout', false)
-            ->whereDoesntHave('shift', function ($q): void {
-                $q->where('is_overnight', true);
-            })
             ->get();
 
         $countLupaCheckout = 0;
@@ -87,10 +97,10 @@ class MarkAlfaAbsensi extends Command
 
         $this->info("Memulai proses pengecekan Alpha untuk tanggal: {$dateFormatted}");
 
-        $penempatans = PenempatanPKL::with(['dudi', 'periodePKL'])
+        $penempatans = PenempatanPKL::with(['dudi.operationalHours', 'periodePKL'])
             ->where('status', 'aktif')
             ->whereHas('periodePKL', function ($q) use ($dateFormatted): void {
-                $q->where('status', 'aktif')
+                $q->whereRaw('LOWER(status) = ?', ['aktif'])
                     ->whereDate('tanggal_mulai', '<=', $dateFormatted)
                     ->whereDate('tanggal_selesai', '>=', $dateFormatted);
             })
@@ -107,7 +117,7 @@ class MarkAlfaAbsensi extends Command
         foreach ($penempatans as $penempatan) {
             $dudi = $penempatan->dudi;
             $isOperational = $dudi !== null
-                ? $dudi->isHariOperasional($targetDate)
+                ? $dudi->isHariOperasionalOnDate($targetDate)
                 : !$targetDate->isWeekend();
 
             if (!$isOperational) {
@@ -129,14 +139,24 @@ class MarkAlfaAbsensi extends Command
                 continue;
             }
 
-            Absensi::create([
-                'penempatan_pkl_id' => $penempatan->id,
-                'tanggal' => $dateFormatted,
-                'status' => 'alpha',
-                'status_validasi' => StatusValidasi::DISETUJUI->value,
-                'keterangan' => 'Sistem Otomatis (Tidak ada check-in/pengajuan)',
-            ]);
-            $countAlfa++;
+            try {
+                $record = Absensi::firstOrCreate(
+                    [
+                        'penempatan_pkl_id' => $penempatan->id,
+                        'tanggal' => $dateFormatted,
+                    ],
+                    [
+                        'status' => 'alpha',
+                        'status_validasi' => StatusValidasi::DISETUJUI->value,
+                        'keterangan' => 'Sistem Otomatis (Tidak ada check-in/pengajuan)',
+                    ],
+                );
+                if ($record->wasRecentlyCreated) {
+                    $countAlfa++;
+                }
+            } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+                // Idempotent: abaikan jika sudah dibuat proses lain secara bersamaan
+            }
         }
 
         $this->info("Proses selesai. {$countAlfa} siswa ditandai Alpha, {$countLupaCheckout} check-out menggantung ditutup pada {$dateFormatted}.");

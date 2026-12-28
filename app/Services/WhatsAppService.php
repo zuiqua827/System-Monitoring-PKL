@@ -247,15 +247,23 @@ class WhatsAppService extends Service implements WhatsAppServiceInterface
                 continue;
             }
 
+            // Skip national/school holidays
+            if (\App\Models\HariLibur::isHoliday($dateStr)) {
+                $skipped++;
+                $reasons['holiday'] = ($reasons['holiday'] ?? 0) + 1;
+                continue;
+            }
+
             // Check if today is an operational day for this specific DUDI
-            if (!$dudi->isHariOperasional($currentTime)) {
+            if (!$dudi->isHariOperasionalOnDate($currentTime)) {
                 $skipped++;
                 $reasons['dudi_holiday'] = ($reasons['dudi_holiday'] ?? 0) + 1;
                 continue;
             }
 
             // Determine DUDI entry time anchored to current date
-            $jamMasuk = $this->parseTimeOnDate($dateStr, $dudi->jam_masuk, '07:00:00');
+            $schedule = $dudi->resolveEffectiveScheduleForDate($currentTime);
+            $jamMasuk = $this->parseTimeOnDate($dateStr, $schedule['jam_masuk'], '07:00:00');
             $reminderTime = $jamMasuk->copy()->subMinutes($offsetMinutes);
 
             // Catch-up window check:
@@ -430,26 +438,27 @@ class WhatsAppService extends Service implements WhatsAppServiceInterface
                 continue;
             }
 
+            // Skip national/school holidays
+            if (\App\Models\HariLibur::isHoliday($dateStr)) {
+                $skipped++;
+                $reasons['holiday'] = ($reasons['holiday'] ?? 0) + 1;
+                continue;
+            }
+
             // Check if today is an operational day for this specific DUDI
-            if (!$dudi->isHariOperasional($currentTime)) {
+            if (!$dudi->isHariOperasionalOnDate($currentTime)) {
                 $skipped++;
                 $reasons['dudi_holiday'] = ($reasons['dudi_holiday'] ?? 0) + 1;
                 continue;
             }
 
             // Determine DUDI entry and late deadline anchored to current date
-            $jamMasuk = $this->parseTimeOnDate($dateStr, $dudi->jam_masuk, '07:00:00');
-            if ($dudi->batas_terlambat) {
-                $batasTerlambat = $this->parseTimeOnDate($dateStr, $dudi->batas_terlambat);
-            } else {
-                $toleransi = (int) ($dudi->toleransi_keterlambatan ?? 15);
-                $batasTerlambat = $jamMasuk->copy()->addMinutes($toleransi);
-            }
+            $schedule = $dudi->resolveEffectiveScheduleForDate($currentTime);
+            $jamMasuk = $this->parseTimeOnDate($dateStr, $schedule['jam_masuk'], '07:00:00');
+            $batasTerlambat = $this->parseTimeOnDate($dateStr, $schedule['batas_terlambat']);
 
             // Determine end of DUDI workday (jam_pulang) anchored to current date
-            $jamPulang = $dudi->jam_pulang
-                ? $this->parseTimeOnDate($dateStr, $dudi->jam_pulang)
-                : $jamMasuk->copy()->addHours(9);
+            $jamPulang = $this->parseTimeOnDate($dateStr, $schedule['jam_pulang']);
 
             if ($jamPulang->lte($batasTerlambat)) {
                 $jamPulang = $jamMasuk->copy()->addHours(8);

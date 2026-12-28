@@ -79,7 +79,11 @@ class OperasionalController extends Controller
         }
 
         if (! empty($data['daily_hours']) && is_array($data['daily_hours'])) {
-            $dudi->syncDailyOperationalHours($data['daily_hours']);
+            $dudi->syncDailyOperationalHours(
+                $data['daily_hours'],
+                $request->boolean('retroactive_confirm'),
+                Auth::id(),
+            );
         }
 
         return redirect()

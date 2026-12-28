@@ -308,20 +308,37 @@ class Dudi extends Model
     }
 
     /**
-     * Persist per-day operational hours (Senin–Minggu) and sync hari_operasional.
+     * Persist per-day operational hours (Senin–Minggu), record calendar audit log,
+     * and protect past dates from retroactive Alfa when flipping libur -> masuk.
      *
      * @param array<int|string, array<string, mixed>> $dailyHours
      */
-    public function syncDailyOperationalHours(array $dailyHours): void
-    {
-        \Illuminate\Support\Facades\DB::transaction(function () use ($dailyHours): void {
+    public function syncDailyOperationalHours(
+        array $dailyHours,
+        bool $allowRetroactive = false,
+        ?int $actorUserId = null,
+    ): void {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $todayStr = Carbon::today($timezone)->toDateString();
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($dailyHours, $allowRetroactive, $actorUserId, $todayStr): void {
+            $existingRows = $this->operationalHours()->get()->keyBy('day_of_week');
+            $previousActiveDays = $this->getEffectiveHariOperasional();
             $activeSlugs = [];
+            $oldAudit = [];
+            $newAudit = [];
 
             foreach (DudiOperationalHour::DAY_SLUGS as $dayOfWeek => $slug) {
                 $row = $dailyHours[$dayOfWeek] ?? $dailyHours[(string) $dayOfWeek] ?? null;
                 if (! is_array($row)) {
                     continue;
                 }
+
+                /** @var DudiOperationalHour|null $prevRecord */
+                $prevRecord = $existingRows->get($dayOfWeek);
+                $wasLibur = $prevRecord !== null
+                    ? (bool) $prevRecord->is_libur
+                    : ! in_array($slug, $previousActiveDays, true);
 
                 $isLibur = filter_var($row['is_libur'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $jamMasuk = ! $isLibur && ! empty($row['jam_masuk'])
@@ -334,6 +351,38 @@ class Dudi extends Model
                     ? max(0, min(180, (int) ($row['toleransi_menit'] ?? $this->toleransi_keterlambatan ?? 15)))
                     : null;
 
+                // Protect past dates when changing a day from libur -> masuk unless explicitly confirmed
+                if ($isLibur) {
+                    $effectiveFrom = null;
+                } elseif ($wasLibur && ! $allowRetroactive) {
+                    $effectiveFrom = $todayStr;
+                } elseif ($wasLibur && $allowRetroactive) {
+                    $effectiveFrom = null;
+                } else {
+                    $effectiveFrom = $prevRecord?->effective_from?->format('Y-m-d');
+                }
+
+                $changed = $prevRecord === null
+                    || $wasLibur !== $isLibur
+                    || $prevRecord->getNormalizedJamMasuk() !== $jamMasuk
+                    || $prevRecord->getNormalizedJamPulang() !== $jamPulang;
+
+                if ($changed) {
+                    $oldAudit[$slug] = [
+                        'is_libur' => $wasLibur,
+                        'jam_masuk' => $prevRecord?->getNormalizedJamMasuk(),
+                        'jam_pulang' => $prevRecord?->getNormalizedJamPulang(),
+                        'effective_from' => $prevRecord?->effective_from?->format('Y-m-d'),
+                    ];
+                    $newAudit[$slug] = [
+                        'is_libur' => $isLibur,
+                        'jam_masuk' => $jamMasuk,
+                        'jam_pulang' => $jamPulang,
+                        'effective_from' => $effectiveFrom,
+                        'retroactive_confirm' => $allowRetroactive,
+                    ];
+                }
+
                 DudiOperationalHour::updateOrCreate(
                     [
                         'dudi_id' => $this->id,
@@ -344,6 +393,8 @@ class Dudi extends Model
                         'jam_pulang' => $jamPulang,
                         'toleransi_menit' => $toleransi,
                         'is_libur' => $isLibur,
+                        'effective_from' => $effectiveFrom,
+                        'schedule_updated_at' => $changed ? now() : $prevRecord?->schedule_updated_at,
                     ],
                 );
 
@@ -354,6 +405,21 @@ class Dudi extends Model
 
             if ($activeSlugs !== []) {
                 $this->update(['hari_operasional' => $activeSlugs]);
+            }
+
+            if ($newAudit !== []) {
+                AuditLog::create([
+                    'user_id' => $actorUserId ?? (auth()->check() ? auth()->id() : null),
+                    'action' => 'update_operational_schedule',
+                    'table_name' => 'dudi_operational_hours',
+                    'record_id' => $this->id,
+                    'old_values' => $oldAudit,
+                    'new_values' => $newAudit,
+                    'ip_address' => request()?->ip(),
+                    'method' => request()?->method(),
+                    'url' => request()?->fullUrl(),
+                    'user_agent' => request()?->userAgent() ? substr((string) request()->userAgent(), 0, 255) : null,
+                ]);
             }
 
             $this->unsetRelation('operationalHours');
@@ -430,6 +496,29 @@ class Dudi extends Model
         }
 
         return false;
+    }
+
+    /**
+     * Check if a specific calendar date is operational for this DUDI,
+     * respecting per-day `is_libur` and `effective_from` cutoff so flipping
+     * a day from libur -> masuk does not retroactively penalize past dates.
+     */
+    public function isHariOperasionalOnDate(CarbonInterface $date): bool
+    {
+        $daily = $this->getOperationalHourForDate($date);
+        if ($daily !== null) {
+            if ($daily->is_libur) {
+                return false;
+            }
+
+            if ($daily->effective_from !== null && $date->toDateString() < $daily->effective_from->format('Y-m-d')) {
+                return false;
+            }
+
+            return true;
+        }
+
+        return $this->isHariOperasional($date);
     }
 
     /**

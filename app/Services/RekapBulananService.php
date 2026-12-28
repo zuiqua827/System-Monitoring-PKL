@@ -142,6 +142,7 @@ class RekapBulananService implements RekapBulananServiceInterface
                     'izin' => 'blue',
                     'sakit' => 'orange',
                     'alpha', 'alfa', 'ditolak' => 'rose',
+                    'libur' => 'slate',
                     default => 'slate',
                 };
 
@@ -172,7 +173,13 @@ class RekapBulananService implements RekapBulananServiceInterface
                     } elseif (in_array($underlyingStatus, ['hadir', 'tepat_waktu', 'tepat waktu'], true)) {
                         $statusKeterlambatan = 'Tepat Waktu';
                     }
+                } elseif ($statusRaw === 'libur') {
+                    $statusKeterlambatan = 'Libur / Dikecualikan';
                 }
+            } elseif ($items !== []) {
+                $statusAbsensi = 'Libur / Dikecualikan';
+                $statusRaw = 'libur';
+                $statusKeterlambatan = 'Libur / Dikecualikan';
             }
 
             // Map activities details for this date

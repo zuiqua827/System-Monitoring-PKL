@@ -224,7 +224,11 @@ class DudiController extends Controller
 
         $data = $request->validated();
         if (! empty($data['daily_hours']) && is_array($data['daily_hours'])) {
-            $dudi->syncDailyOperationalHours($data['daily_hours']);
+            $dudi->syncDailyOperationalHours(
+                $data['daily_hours'],
+                $request->boolean('retroactive_confirm'),
+                \Illuminate\Support\Facades\Auth::id(),
+            );
         }
 
         return redirect()

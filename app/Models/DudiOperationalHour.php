@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $jam_pulang
  * @property int|null $toleransi_menit
  * @property bool $is_libur
+ * @property Carbon|null $effective_from
+ * @property Carbon|null $schedule_updated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Dudi $dudi
@@ -67,6 +69,8 @@ class DudiOperationalHour extends Model
         'jam_pulang',
         'toleransi_menit',
         'is_libur',
+        'effective_from',
+        'schedule_updated_at',
     ];
 
     /**
@@ -79,6 +83,8 @@ class DudiOperationalHour extends Model
             'day_of_week' => 'integer',
             'toleransi_menit' => 'integer',
             'is_libur' => 'boolean',
+            'effective_from' => 'date',
+            'schedule_updated_at' => 'datetime',
         ];
     }
 

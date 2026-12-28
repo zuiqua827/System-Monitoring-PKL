@@ -1606,7 +1606,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         while ($cur->lte($effectiveSelesai)) {
             $dStr = $cur->format('Y-m-d');
             $isHoliday = isset($holidays[$dStr]);
-            $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
+            $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
             if ($isOp) {
                 $wajibDates[] = $dStr;
             }
@@ -1660,6 +1660,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'total_hari' => 0,
                 'total_hari_wajib' => 0,
                 'hari_berjalan' => 0,
+                'hari_libur_dikecualikan' => 0,
                 'hadir_pct' => 0.0,
                 'sakit_pct' => 0.0,
                 'izin_pct' => 0.0,
@@ -1872,6 +1873,21 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     continue;
                 }
 
+                // If the date is now a holiday/non-operational/before effective_from, exclude stale auto-alfa
+                $isHolidayDate = isset($holidays[$dateStr]);
+                $isOpDate = !$isHolidayDate && ($dudi ? $dudi->isHariOperasionalOnDate($abDate) : $abDate->isWeekday());
+                if (!$isOpDate) {
+                    $byDate[$dateStr] = [
+                        'date' => $dateStr,
+                        'status' => 'libur',
+                        'status_label' => 'Libur / Dikecualikan',
+                        'absensi' => $ab,
+                        'pengajuan' => null,
+                        'is_virtual' => false,
+                    ];
+                    continue;
+                }
+
                 $alphaList[] = $ab;
                 if (!in_array($dateStr, $bolosDates, true)) {
                     $bolosDates[] = $dateStr;
@@ -1896,7 +1912,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 while ($cur->lte($pastLimit)) {
                     $dStr = $cur->format('Y-m-d');
                     $isHoliday = isset($holidays[$dStr]);
-                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
+                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
 
                     if ($isOp && !isset($byDate[$dStr])) {
                         if ($pengajuan->has($dStr)) {
@@ -1996,18 +2012,21 @@ class AbsensiService extends Service implements AbsensiServiceInterface
         // 4. Calculate total operational days in window & elapsed days
         $totalHariWajib = 0;
         $hariBerjalan = 0;
+        $hariLiburDikecualikanCount = 0;
 
         if ($windowStart->lte($windowEnd)) {
             $cur = clone $windowStart;
             while ($cur->lte($windowEnd)) {
                 $dStr = $cur->format('Y-m-d');
                 $isHoliday = isset($holidays[$dStr]);
-                $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
+                $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
                 if ($isOp) {
                     $totalHariWajib++;
                     if ($cur->lte($today)) {
                         $hariBerjalan++;
                     }
+                } else {
+                    $hariLiburDikecualikanCount++;
                 }
                 $cur->addDay();
             }
@@ -2040,6 +2059,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 'total_hari' => $totalEvaluated,
                 'total_hari_wajib' => $totalHariWajib,
                 'hari_berjalan' => $hariBerjalan,
+                'hari_libur_dikecualikan' => $hariLiburDikecualikanCount,
                 'hadir_pct' => $totalEvaluated > 0 ? round(($totalKehadiran / $totalEvaluated) * 100, 1) : 0.0,
                 'sakit_pct' => $totalEvaluated > 0 ? round(($sakitCount / $totalEvaluated) * 100, 1) : 0.0,
                 'izin_pct' => $totalEvaluated > 0 ? round(($izinCount / $totalEvaluated) * 100, 1) : 0.0,
@@ -2371,7 +2391,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 while ($cur->lte($pastLimit)) {
                     $dStr = $cur->format('Y-m-d');
                     $isHoliday = isset($holidays[$dStr]);
-                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasional($cur) : $cur->isWeekday());
+                    $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
                     if ($isOp) {
                         if (!isset($studentDateRecords[$dStr])) {
                             if ($pLeaves->has($dStr)) {

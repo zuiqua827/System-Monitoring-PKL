@@ -5,10 +5,15 @@
 @section('content')
 <div class="px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
     <div class="mx-auto max-w-7xl">
-        <div class="mb-8">
-            <p class="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Dashboard Siswa</p>
-            <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Selamat datang, {{ auth()->user()->name }}</h1>
-            <p class="mt-2 max-w-2xl text-sm text-slate-500">Monitoring aktivitas PKL Anda</p>
+        <div class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">Dashboard Siswa</p>
+                <h1 class="mt-2 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Selamat datang, {{ auth()->user()->name }}</h1>
+                <p class="mt-2 max-w-2xl text-sm text-slate-500">Monitoring aktivitas PKL Anda • Periode aktif {{ now('Asia/Jakarta')->locale('id')->translatedFormat('F Y') }}</p>
+            </div>
+            <a href="{{ route('siswa.arsip-bulanan.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-card-sm transition hover:border-blue-300 hover:text-blue-600">
+                Buka Arsip Bulanan →
+            </a>
         </div>
 
         @if(isset($penempatanAktif) && $penempatanAktif)

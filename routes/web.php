@@ -227,6 +227,10 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
 
     // Audit & Rekonsiliasi Absensi Bulanan
     Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Admin\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
+
+    // Arsip Bulanan
+    Route::get('/arsip-bulanan', [\App\Http\Controllers\ArsipBulananController::class, 'index'])->name('arsip-bulanan.index');
+    Route::get('/arsip-bulanan/{penempatan}', [\App\Http\Controllers\ArsipBulananController::class, 'show'])->name('arsip-bulanan.show');
 });
 
 /*
@@ -240,6 +244,8 @@ Route::middleware(['auth', 'verified', 'role:Guru'])->prefix('guru')->name('guru
     // Rekap Bulanan Siswa
     Route::get('/rekap-bulanan', [GuruRekapBulananController::class, 'index'])->name('rekap-bulanan.index');
     Route::get('/siswa/{siswa}/rekap-bulanan', [GuruRekapBulananController::class, 'show'])->name('siswa.rekap-bulanan');
+    Route::get('/arsip-bulanan', [\App\Http\Controllers\ArsipBulananController::class, 'index'])->name('arsip-bulanan.index');
+    Route::get('/arsip-bulanan/{penempatan}', [\App\Http\Controllers\ArsipBulananController::class, 'show'])->name('arsip-bulanan.show');
     Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Guru\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
     Route::post('/rekonsiliasi-absensi/{reconciliation}/validate', [\App\Http\Controllers\Guru\RekonsiliasiAbsensiController::class, 'validateProposal'])->name('rekonsiliasi.validate');
 
@@ -301,6 +307,8 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     // Rekap Bulanan Siswa
     Route::get('/rekap-bulanan', [DudiRekapBulananController::class, 'index'])->name('rekap-bulanan.index');
     Route::get('/siswa/{siswa}/rekap-bulanan', [DudiRekapBulananController::class, 'show'])->name('siswa.rekap-bulanan');
+    Route::get('/arsip-bulanan', [\App\Http\Controllers\ArsipBulananController::class, 'index'])->name('arsip-bulanan.index');
+    Route::get('/arsip-bulanan/{penempatan}', [\App\Http\Controllers\ArsipBulananController::class, 'show'])->name('arsip-bulanan.show');
     Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Dudi\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
     Route::post('/rekonsiliasi-absensi/submit', [\App\Http\Controllers\Dudi\RekonsiliasiAbsensiController::class, 'submit'])->name('rekonsiliasi.submit');
     Route::get('/absensi', [\App\Http\Controllers\Dudi\AbsensiController::class, 'index'])->name('absensi.index');
@@ -378,6 +386,10 @@ Route::middleware(['auth', 'verified', 'role:Siswa'])->prefix('siswa')->name('si
     // Penilaian Siswa
     Route::get('/penilaian', [SiswaPenilaianController::class, 'index'])->name('penilaian.index');
     Route::get('/penilaian/{id}', [SiswaPenilaianController::class, 'show'])->name('penilaian.show');
+
+    // Arsip Bulanan Siswa
+    Route::get('/arsip-bulanan', [\App\Http\Controllers\ArsipBulananController::class, 'index'])->name('arsip-bulanan.index');
+    Route::get('/arsip-bulanan/{penempatan}', [\App\Http\Controllers\ArsipBulananController::class, 'show'])->name('arsip-bulanan.show');
 });
 
 /*

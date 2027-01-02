@@ -110,12 +110,17 @@ class DashboardRepository implements DashboardRepositoryInterface
     /** @return array<string, int> */
     public function getStatusAbsensi(): array
     {
-        $stats = Absensi::selectRaw("
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
+        $stats = Absensi::whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->selectRaw("
                 SUM(CASE WHEN status = 'hadir' THEN 1 ELSE 0 END) as hadir,
                 SUM(CASE WHEN status = 'terlambat' THEN 1 ELSE 0 END) as terlambat,
                 SUM(CASE WHEN status = 'izin' THEN 1 ELSE 0 END) as izin,
                 SUM(CASE WHEN status = 'sakit' THEN 1 ELSE 0 END) as sakit,
-                SUM(CASE WHEN status = 'alpha' THEN 1 ELSE 0 END) as alpha
+                SUM(CASE WHEN status IN ('alpha', 'alfa') THEN 1 ELSE 0 END) as alpha
             ")
             ->first();
 
@@ -202,7 +207,13 @@ class DashboardRepository implements DashboardRepositoryInterface
 
     public function getAktivitasMenungguValidasi(): int
     {
-        return Aktivitas::where('status', 'menunggu_validasi')->count();
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
+        return Aktivitas::where('status', 'menunggu_validasi')
+            ->whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->count();
     }
 
     public function getPenilaianDraft(): int
@@ -261,8 +272,13 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $activities = array_merge($activities, $checkOuts->toArray());
 
-        // Recent aktivitas
-        $aktivitas = Aktivitas::latest()
+        // Recent aktivitas (periode bulan aktif)
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
+        $aktivitas = Aktivitas::whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->latest()
             ->take($limit)
             ->with('penempatanPKL.siswa')
             ->get()
@@ -315,7 +331,12 @@ class DashboardRepository implements DashboardRepositoryInterface
 
     public function countAktivitasMenungguValidasiByGuru(int $guruId): int
     {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
         return Aktivitas::where('status', 'menunggu_validasi')
+            ->whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
             ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
@@ -355,7 +376,12 @@ class DashboardRepository implements DashboardRepositoryInterface
     /** @return array<string, int> */
     public function getStatusAktivitasByGuru(int $guruId): array
     {
-        $stats = Aktivitas::whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
+        $stats = Aktivitas::whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('guru_id', $guruId)->where('status', '!=', 'dibatalkan'))
             ->selectRaw("
                 SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft,
                 SUM(CASE WHEN status = 'menunggu_validasi' THEN 1 ELSE 0 END) as menunggu,
@@ -451,7 +477,12 @@ class DashboardRepository implements DashboardRepositoryInterface
 
     public function countAktivitasMenungguValidasiByDudi(int $dudiId): int
     {
+        $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
+        $now = \Illuminate\Support\Carbon::now($timezone);
+
         return Aktivitas::where('status', 'menunggu_validasi')
+            ->whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
             ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->count();
     }
@@ -459,13 +490,14 @@ class DashboardRepository implements DashboardRepositoryInterface
     /** @return list<array<string, mixed>> */
     public function getRecentSiswaByDudi(int $dudiId, int $limit = 5): array
     {
-        return PenempatanPKL::where('dudi_id', $dudiId)
+        return array_values(PenempatanPKL::where('dudi_id', $dudiId)
             ->where('status', 'aktif')
             ->with(['siswa.kelas.jurusan'])
             ->latest('created_at')
             ->take($limit)
             ->get()
-            ->toArray();
+            ->map(fn (PenempatanPKL $item): array => $item->toArray())
+            ->all());
     }
 
     /** @return list<array<string, string>> */
@@ -507,8 +539,12 @@ class DashboardRepository implements DashboardRepositoryInterface
 
         $activities = array_merge($activities, $checkOuts->toArray());
 
-        // Recent aktivitas
-        $aktivitas = Aktivitas::latest()
+        // Recent aktivitas (periode bulan aktif)
+        $now = \Illuminate\Support\Carbon::now('Asia/Jakarta');
+
+        $aktivitas = Aktivitas::whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->latest()
             ->take($limit)
             ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudiId)->where('status', '!=', 'dibatalkan'))
             ->with('penempatanPKL.siswa')
@@ -547,7 +583,10 @@ class DashboardRepository implements DashboardRepositoryInterface
         }
 
         $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
-        $today = \Illuminate\Support\Carbon::today($timezone)->toDateString();
+        $now = \Illuminate\Support\Carbon::now($timezone);
+        $today = $now->copy()->startOfDay()->toDateString();
+        $monthStart = $now->copy()->startOfMonth()->toDateString();
+        $monthEnd = $now->copy()->endOfMonth()->toDateString();
 
         $absensiService = app(\App\Services\Interfaces\AbsensiServiceInterface::class);
         $todayAbsensi = $absensiService->getTodayAbsensi($penempatan->id);
@@ -556,18 +595,23 @@ class DashboardRepository implements DashboardRepositoryInterface
             ->whereDate('tanggal', $today)
             ->count();
 
-        $totalAktivitas = Aktivitas::where('penempatan_pkl_id', $penempatan->id)->count();
+        $totalAktivitas = Aktivitas::where('penempatan_pkl_id', $penempatan->id)
+            ->whereYear('tanggal', $now->year)
+            ->whereMonth('tanggal', $now->month)
+            ->count();
 
         $rekapData = $absensiService->getRekapAbsensiData($penempatan->id);
+        $monthlyRekap = $absensiService->calculateAttendance($penempatan->id, $monthStart, $monthEnd);
+        $monthlySummary = $monthlyRekap['summary'] ?? [];
 
         $hariBerjalan = $rekapData['hari_berjalan'];
         $totalHari = $rekapData['total_hari_pkl'] > 0 ? $rekapData['total_hari_pkl'] : $rekapData['total_hari'];
         $progress = $totalHari > 0 ? min(100, round(($hariBerjalan / $totalHari) * 100, 1)) : 0;
-        $totalAbsensi = $rekapData['total_hadir'];
-        $persentaseKehadiran = $rekapData['hadir_pct'];
+        $totalAbsensi = (int) ($monthlySummary['total_hadir'] ?? 0);
+        $persentaseKehadiran = (float) ($monthlySummary['hadir_pct'] ?? 0.0);
 
-        $tanggalMulai = $penempatan->tanggal_mulai ?? $penempatan->periodePKL?->tanggal_mulai;
-        $tanggalSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL?->tanggal_selesai;
+        $tanggalMulai = $penempatan->tanggal_mulai ?? $penempatan->periodePKL->tanggal_mulai;
+        $tanggalSelesai = $penempatan->tanggal_selesai ?? $penempatan->periodePKL->tanggal_selesai;
 
         return [
             'has_penempatan' => true,

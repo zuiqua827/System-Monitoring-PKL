@@ -171,8 +171,9 @@
                     </svg>
                 </span>
                 <div>
-                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Tanggal</p>
-                    <p class="text-sm font-bold text-slate-800">{{ now()->format('d M Y') }}</p>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Periode Aktif</p>
+                    <p class="text-sm font-bold text-slate-800">{{ now('Asia/Jakarta')->locale('id')->translatedFormat('F Y') }} ({{ now('Asia/Jakarta')->format('d M Y') }})</p>
+                    <a href="{{ route('admin.arsip-bulanan.index') }}" class="mt-0.5 inline-block text-xs font-semibold text-blue-600 hover:underline">Buka Arsip Bulanan →</a>
                 </div>
             </div>
         </div>

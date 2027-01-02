@@ -1763,6 +1763,22 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             ? $this->getHolidayDateMap($windowStart->format('Y-m-d'), $windowEnd->format('Y-m-d'))
             : [];
 
+        // Only TERVERIFIKASI reconciliations affect official attendance & scoring (never unverified!)
+        $reconciledLiburDates = [];
+        if ($windowStart->lte($windowEnd)) {
+            $reconciledRows = \App\Models\AbsensiReconciliation::query()
+                ->where('penempatan_pkl_id', $penempatan->id)
+                ->where('status_verifikasi', \App\Models\AbsensiReconciliation::STATUS_TERVERIFIKASI)
+                ->where('proposed_action', \App\Models\AbsensiReconciliation::ACTION_TANDAI_LIBUR)
+                ->whereDate('tanggal', '>=', $windowStart->format('Y-m-d'))
+                ->whereDate('tanggal', '<=', $windowEnd->format('Y-m-d'))
+                ->pluck('tanggal');
+
+            foreach ($reconciledRows as $rDate) {
+                $reconciledLiburDates[$this->normalizeDateToYmd($rDate, $timezone)] = true;
+            }
+        }
+
         $hadirList = [];
         $terlambatList = [];
         $sangatTerlambatList = [];
@@ -1873,8 +1889,8 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                     continue;
                 }
 
-                // If the date is now a holiday/non-operational/before effective_from, exclude stale auto-alfa
-                $isHolidayDate = isset($holidays[$dateStr]);
+                // If the date is now a holiday/non-operational/before effective_from or reconciled as Libur, exclude stale auto-alfa
+                $isHolidayDate = isset($holidays[$dateStr]) || isset($reconciledLiburDates[$dateStr]);
                 $isOpDate = !$isHolidayDate && ($dudi ? $dudi->isHariOperasionalOnDate($abDate) : $abDate->isWeekday());
                 if (!$isOpDate) {
                     $byDate[$dateStr] = [
@@ -1911,7 +1927,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $cur = clone $windowStart;
                 while ($cur->lte($pastLimit)) {
                     $dStr = $cur->format('Y-m-d');
-                    $isHoliday = isset($holidays[$dStr]);
+                    $isHoliday = isset($holidays[$dStr]) || isset($reconciledLiburDates[$dStr]);
                     $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
 
                     if ($isOp && !isset($byDate[$dStr])) {
@@ -2018,7 +2034,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             $cur = clone $windowStart;
             while ($cur->lte($windowEnd)) {
                 $dStr = $cur->format('Y-m-d');
-                $isHoliday = isset($holidays[$dStr]);
+                $isHoliday = isset($holidays[$dStr]) || isset($reconciledLiburDates[$dStr]);
                 $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
                 if ($isOp) {
                     $totalHariWajib++;
@@ -2390,7 +2406,7 @@ class AbsensiService extends Service implements AbsensiServiceInterface
                 $dudi = $penempatan->dudi;
                 while ($cur->lte($pastLimit)) {
                     $dStr = $cur->format('Y-m-d');
-                    $isHoliday = isset($holidays[$dStr]);
+                    $isHoliday = isset($holidays[$dStr]) || isset($reconciledLiburDates[$dStr]);
                     $isOp = !$isHoliday && ($dudi ? $dudi->isHariOperasionalOnDate($cur) : $cur->isWeekday());
                     if ($isOp) {
                         if (!isset($studentDateRecords[$dStr])) {

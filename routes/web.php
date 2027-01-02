@@ -224,6 +224,9 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     Route::get('/kalender-libur', [\App\Http\Controllers\Admin\HariLiburController::class, 'index'])->name('hari-libur.index');
     Route::post('/kalender-libur', [\App\Http\Controllers\Admin\HariLiburController::class, 'store'])->name('hari-libur.store');
     Route::delete('/kalender-libur/{hari_libur}', [\App\Http\Controllers\Admin\HariLiburController::class, 'destroy'])->name('hari-libur.destroy');
+
+    // Audit & Rekonsiliasi Absensi Bulanan
+    Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Admin\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
 });
 
 /*
@@ -237,6 +240,8 @@ Route::middleware(['auth', 'verified', 'role:Guru'])->prefix('guru')->name('guru
     // Rekap Bulanan Siswa
     Route::get('/rekap-bulanan', [GuruRekapBulananController::class, 'index'])->name('rekap-bulanan.index');
     Route::get('/siswa/{siswa}/rekap-bulanan', [GuruRekapBulananController::class, 'show'])->name('siswa.rekap-bulanan');
+    Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Guru\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
+    Route::post('/rekonsiliasi-absensi/{reconciliation}/validate', [\App\Http\Controllers\Guru\RekonsiliasiAbsensiController::class, 'validateProposal'])->name('rekonsiliasi.validate');
 
     // Absensi Siswa Bimbingan
     Route::get('/absensi', [GuruAbsensiController::class, 'index'])->name('absensi.index');
@@ -296,6 +301,8 @@ Route::middleware(['auth', 'verified', 'role:DUDI'])->prefix('dudi')->name('dudi
     // Rekap Bulanan Siswa
     Route::get('/rekap-bulanan', [DudiRekapBulananController::class, 'index'])->name('rekap-bulanan.index');
     Route::get('/siswa/{siswa}/rekap-bulanan', [DudiRekapBulananController::class, 'show'])->name('siswa.rekap-bulanan');
+    Route::get('/rekonsiliasi-absensi', [\App\Http\Controllers\Dudi\RekonsiliasiAbsensiController::class, 'index'])->name('rekonsiliasi.index');
+    Route::post('/rekonsiliasi-absensi/submit', [\App\Http\Controllers\Dudi\RekonsiliasiAbsensiController::class, 'submit'])->name('rekonsiliasi.submit');
     Route::get('/absensi', [\App\Http\Controllers\Dudi\AbsensiController::class, 'index'])->name('absensi.index');
     Route::post('/absensi/bulk-verify', [\App\Http\Controllers\Dudi\AbsensiController::class, 'bulkVerify'])->name('absensi.bulk-verify');
     Route::get('/absensi/{id}', [\App\Http\Controllers\Dudi\AbsensiController::class, 'show'])->name('absensi.show');

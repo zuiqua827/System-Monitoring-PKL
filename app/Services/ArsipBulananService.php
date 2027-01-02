@@ -370,7 +370,7 @@ class ArsipBulananService
             ->orderBy('id')
             ->get();
 
-        $dokumentasi = $aktivitas->filter(fn (Aktivitas $a): bool => !empty($a->foto_kegiatan))->values();
+        $dokumentasi = $aktivitas->filter(fn (Aktivitas $a): bool => ! empty($a->foto_kegiatan))->values();
 
         $reconciliations = AbsensiReconciliation::with(['requester', 'approver'])
             ->where('penempatan_pkl_id', $penempatan->id)

@@ -15,6 +15,7 @@ use App\Models\PengajuanKetidakhadiran;
 use App\Models\Penilaian;
 use App\Services\Interfaces\AbsensiServiceInterface;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -34,8 +35,8 @@ class AbsensiReconciliationService
      *     bulan: int,
      *     tahun: int,
      *     rows: list<array<string, mixed>>,
-     *     holidays: \Illuminate\Support\Collection<int, HariLibur>,
-     *     schedule_logs: \Illuminate\Support\Collection<int, AuditLog>,
+     *     holidays: Collection<int, HariLibur>,
+     *     schedule_logs: Collection<int, AuditLog>,
      *     report: array<string, mixed>
      * }
      */
@@ -81,7 +82,7 @@ class AbsensiReconciliationService
             ->whereDate('tanggal', '>=', $startStr)
             ->whereDate('tanggal', '<=', $endStr)
             ->get()
-            ->keyBy(fn (Absensi $a): string => $a->penempatan_pkl_id . ':' . $a->tanggal->format('Y-m-d'));
+            ->keyBy(fn (Absensi $a): string => $a->penempatan_pkl_id.':'.$a->tanggal->format('Y-m-d'));
 
         $leavesByKey = PengajuanKetidakhadiran::query()
             ->whereIn('penempatan_pkl_id', $penempatanIds)
@@ -89,14 +90,14 @@ class AbsensiReconciliationService
             ->whereDate('tanggal', '>=', $startStr)
             ->whereDate('tanggal', '<=', $endStr)
             ->get()
-            ->keyBy(fn (PengajuanKetidakhadiran $p): string => $p->penempatan_pkl_id . ':' . $p->tanggal->format('Y-m-d'));
+            ->keyBy(fn (PengajuanKetidakhadiran $p): string => $p->penempatan_pkl_id.':'.$p->tanggal->format('Y-m-d'));
 
         $existingReconciliations = AbsensiReconciliation::with(['requester', 'approver'])
             ->where('dudi_id', $dudiId)
             ->where('bulan', $bulan)
             ->where('tahun', $tahun)
             ->get()
-            ->keyBy(fn (AbsensiReconciliation $r): string => $r->penempatan_pkl_id . ':' . $r->tanggal->format('Y-m-d'));
+            ->keyBy(fn (AbsensiReconciliation $r): string => $r->penempatan_pkl_id.':'.$r->tanggal->format('Y-m-d'));
 
         $rows = [];
 
@@ -104,7 +105,7 @@ class AbsensiReconciliationService
             $cur = $startDate->copy();
             while ($cur->lte($effectiveEnd)) {
                 $dStr = $cur->format('Y-m-d');
-                $key = $penempatan->id . ':' . $dStr;
+                $key = $penempatan->id.':'.$dStr;
                 /** @var Absensi|null $abs */
                 $abs = $absensiByKey->get($key);
                 /** @var PengajuanKetidakhadiran|null $leave */
@@ -117,6 +118,7 @@ class AbsensiReconciliationService
 
                 if ($abs === null && $leave === null && (! $isOp || $cur->isSameDay($today))) {
                     $cur->addDay();
+
                     continue;
                 }
 
@@ -344,14 +346,15 @@ class AbsensiReconciliationService
     /**
      * Build audit report summary (counts + before/after rekap & score per student).
      *
-     * @param list<array<string, mixed>>|null $rows
-     * @param \Illuminate\Support\Collection<int, PenempatanPKL>|null $penempatans
+     * @param  list<array<string, mixed>>|null  $rows
+     * @param  Collection<int, PenempatanPKL>|null  $penempatans
      * @return array<string, mixed>
      */
-    public function buildAuditReport(int $dudiId, int $bulan = 12, int $tahun = 2026, ?array $rows = null, ?\Illuminate\Support\Collection $penempatans = null): array
+    public function buildAuditReport(int $dudiId, int $bulan = 12, int $tahun = 2026, ?array $rows = null, ?Collection $penempatans = null): array
     {
         if ($rows === null || $penempatans === null) {
             $data = $this->auditDudiMonthly($dudiId, $bulan, $tahun);
+
             return $data['report'];
         }
 

@@ -29,12 +29,19 @@ class December2026ReconciliationTest extends TestCase
     use RefreshDatabase;
 
     private User $adminUser;
+
     private User $guruUser;
+
     private User $otherGuruUser;
+
     private User $dudiUser;
+
     private User $otherDudiUser;
+
     private Dudi $dudi;
+
     private PenempatanPKL $penempatan;
+
     private Penilaian $penilaian;
 
     protected function setUp(): void
@@ -229,6 +236,13 @@ class December2026ReconciliationTest extends TestCase
             // Raw original absensi record is NOT deleted & jam_keluar not fabricated
             $this->assertNotNull(Absensi::find($falseAlpha->id));
             $this->assertNull($incomplete->fresh()->jam_keluar);
+
+            // Anti-mass-update: other dates (e.g. incomplete Dec 15) are NOT auto-verified/mutated
+            $this->assertDatabaseMissing('absensi_reconciliations', [
+                'penempatan_pkl_id' => $this->penempatan->id,
+                'tanggal' => '2026-12-15',
+                'status_verifikasi' => AbsensiReconciliation::STATUS_TERVERIFIKASI,
+            ]);
 
             // Official December 2026 Alfa decreased by 1 and total_hari_wajib decreased by 1
             $afterOfficial = $absensiService->getRekapAbsensiBulanan($this->penempatan, 12, 2026);

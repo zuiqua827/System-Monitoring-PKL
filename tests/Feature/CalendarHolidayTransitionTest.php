@@ -29,8 +29,11 @@ class CalendarHolidayTransitionTest extends TestCase
     use RefreshDatabase;
 
     private User $dudiUser;
+
     private Dudi $dudi;
+
     private Siswa $siswa;
+
     private PenempatanPKL $penempatan;
 
     protected function setUp(): void
@@ -254,6 +257,14 @@ class CalendarHolidayTransitionTest extends TestCase
 
             // Future Wednesday (Dec 23) MUST be active operational day!
             $this->assertTrue($this->dudi->fresh()->isHariOperasionalOnDate(Carbon::parse('2026-12-23', 'Asia/Jakarta')));
+
+            // Current active day (Dec 16 at 09:00, before cutoff) is active operational day and NOT marked Alfa!
+            $this->assertTrue($this->dudi->fresh()->isHariOperasionalOnDate(Carbon::parse('2026-12-16', 'Asia/Jakarta')));
+            $this->assertDatabaseMissing('absensi', [
+                'penempatan_pkl_id' => $this->penempatan->id,
+                'tanggal' => '2026-12-16',
+                'status' => 'alpha',
+            ]);
         } finally {
             Carbon::setTestNow();
         }

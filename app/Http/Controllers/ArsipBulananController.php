@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\ArsipBulananService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -18,7 +19,7 @@ class ArsipBulananController extends Controller
 
     public function index(Request $request): View
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
         $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $defaultPeriod = Carbon::now($timezone)->subMonth();
@@ -56,7 +57,7 @@ class ArsipBulananController extends Controller
 
     public function show(Request $request, int $penempatan): View
     {
-        /** @var \App\Models\User $user */
+        /** @var User $user */
         $user = Auth::user();
         $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $defaultPeriod = Carbon::now($timezone)->subMonth();
@@ -83,7 +84,7 @@ class ArsipBulananController extends Controller
     /**
      * @return array{prefix: string, reconcile_route: string|null, role_label: string}
      */
-    private function resolveRouteMeta(\App\Models\User $user): array
+    private function resolveRouteMeta(User $user): array
     {
         if ($user->hasRole('Super Admin')) {
             return [

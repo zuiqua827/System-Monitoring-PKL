@@ -2,8 +2,8 @@
 
 declare(strict_types=1);
 
-use App\Enums\UserRole;
 use App\Models\Absensi;
+use App\Models\AbsensiReconciliation;
 use App\Models\Aktivitas;
 use App\Models\AuditLog;
 use App\Models\Dudi;
@@ -262,7 +262,7 @@ test('data Desember 2026 di arsip tetap dapat diaudit dan dikoreksi melalui alur
         ])
         ->assertRedirect();
 
-    $recon = \App\Models\AbsensiReconciliation::where('penempatan_pkl_id', $fx['penempatan1']->id)
+    $recon = AbsensiReconciliation::where('penempatan_pkl_id', $fx['penempatan1']->id)
         ->whereDate('tanggal', '2026-12-16')
         ->firstOrFail();
 
@@ -291,6 +291,27 @@ test('data Desember 2026 di arsip tetap dapat diaudit dan dikoreksi melalui alur
 
 test('RBAC ketat membatasi akses arsip per role dan menolak akses lintas kepemilikan dengan 403', function (): void {
     $fx = seedArchiveFixture();
+
+    // Guru 1 index only shows Guru 1's student, not Guru 2's student
+    $this->actingAs($fx['guruUser1'])
+        ->get(route('guru.arsip-bulanan.index', ['bulan' => 12, 'tahun' => 2026]))
+        ->assertOk()
+        ->assertSee('Budi Santoso')
+        ->assertDontSee('Siti Aminah');
+
+    // DUDI 1 index only shows DUDI 1's student, not DUDI 2's student
+    $this->actingAs($fx['dudiUser1'])
+        ->get(route('dudi.arsip-bulanan.index', ['bulan' => 12, 'tahun' => 2026]))
+        ->assertOk()
+        ->assertSee('Budi Santoso')
+        ->assertDontSee('Siti Aminah');
+
+    // Siswa 1 index only shows Siswa 1's own archive
+    $this->actingAs($fx['siswaUser1'])
+        ->get(route('siswa.arsip-bulanan.index', ['bulan' => 12, 'tahun' => 2026]))
+        ->assertOk()
+        ->assertSee('Budi Santoso')
+        ->assertDontSee('Siti Aminah');
 
     // Guru 1 cannot access penempatan 2 (Guru 2's student)
     $this->actingAs($fx['guruUser1'])

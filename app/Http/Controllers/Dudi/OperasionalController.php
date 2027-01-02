@@ -6,7 +6,11 @@ namespace App\Http\Controllers\Dudi;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\UpdateOperasionalRequest;
+use App\Models\Absensi;
 use App\Models\Dudi;
+use App\Models\HariLibur;
+use App\Services\Interfaces\PenilaianServiceInterface;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
@@ -19,6 +23,9 @@ use Illuminate\View\View;
  */
 class OperasionalController extends Controller
 {
+    public function __construct(
+        private readonly PenilaianServiceInterface $penilaianService,
+    ) {}
     /**
      * Show the operational settings form.
      */
@@ -83,8 +90,29 @@ class OperasionalController extends Controller
                 $data['daily_hours'],
                 $request->boolean('retroactive_confirm'),
                 Auth::id() !== null ? (int) Auth::id() : null,
+                $data['alasan_perubahan'] ?? null,
             );
         }
+
+        // Sinkronisasi absensi khusus DUDI ini saja: koreksi alfa otomatis pada hari yang kini libur & hitung ulang nilai non-final
+        $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+        $dudi->load('operationalHours');
+        $staleAlphas = Absensi::query()
+            ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudi->id))
+            ->whereIn('status', [\App\Enums\AbsensiStatus::ALPHA->value, 'alfa'])
+            ->whereNull('jam_masuk')
+            ->whereNull('jam_keluar')
+            ->get();
+
+        foreach ($staleAlphas as $alphaRow) {
+            $tgl = $alphaRow->tanggal->format('Y-m-d');
+            $c = Carbon::parse($tgl, $timezone);
+            if (HariLibur::isHoliday($tgl) || ! $dudi->isHariOperasionalOnDate($c)) {
+                $alphaRow->delete();
+            }
+        }
+
+        $this->penilaianService->recalculateForScope(dudiId: $dudi->id);
 
         return redirect()
             ->route('dudi.operasional.edit')

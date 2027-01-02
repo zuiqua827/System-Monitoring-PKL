@@ -2496,4 +2496,67 @@ class AbsensiService extends Service implements AbsensiServiceInterface
             'stats' => $stats,
         ];
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function resolveStudentCalendarForRange(PenempatanPKL $penempatan, string $startDate, string $endDate): array
+    {
+        $timezone = $this->resolveTimezone();
+        $penempatan->loadMissing(['dudi.operationalHours', 'shift']);
+        $dudi = $penempatan->dudi;
+        $holidays = $this->getHolidayDateMap($startDate, $endDate);
+
+        $cur = Carbon::parse($startDate, $timezone)->startOfDay();
+        $end = Carbon::parse($endDate, $timezone)->startOfDay();
+        $calendar = [];
+
+        while ($cur->lte($end)) {
+            $dStr = $cur->format('Y-m-d');
+            $isGeneralHoliday = isset($holidays[$dStr]);
+
+            if ($isGeneralHoliday) {
+                $calendar[$dStr] = [
+                    'tanggal' => $dStr,
+                    'is_effective' => false,
+                    'status' => 'libur_umum',
+                    'reason' => 'Kalender Libur Umum',
+                    'jam_masuk' => null,
+                    'jam_pulang' => null,
+                ];
+            } elseif (! $dudi->isHariOperasional($cur)) {
+                $calendar[$dStr] = [
+                    'tanggal' => $dStr,
+                    'is_effective' => false,
+                    'status' => 'libur_dudi',
+                    'reason' => 'Hari Libur Operasional DUDI',
+                    'jam_masuk' => null,
+                    'jam_pulang' => null,
+                ];
+            } elseif (! $dudi->isHariOperasionalOnDate($cur)) {
+                $calendar[$dStr] = [
+                    'tanggal' => $dStr,
+                    'is_effective' => false,
+                    'status' => 'belum_berlaku',
+                    'reason' => 'Sebelum tanggal efektif perubahan jadwal DUDI',
+                    'jam_masuk' => null,
+                    'jam_pulang' => null,
+                ];
+            } else {
+                $schedule = $this->resolveScheduleTimes($dudi, $penempatan->shift, $cur);
+                $calendar[$dStr] = [
+                    'tanggal' => $dStr,
+                    'is_effective' => true,
+                    'status' => 'hari_masuk',
+                    'reason' => null,
+                    'jam_masuk' => $schedule['jam_masuk'],
+                    'jam_pulang' => $schedule['jam_pulang'],
+                ];
+            }
+
+            $cur->addDay();
+        }
+
+        return $calendar;
+    }
 }

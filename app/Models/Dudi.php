@@ -317,11 +317,12 @@ class Dudi extends Model
         array $dailyHours,
         bool $allowRetroactive = false,
         ?int $actorUserId = null,
+        ?string $reason = null,
     ): void {
         $timezone = (string) config('pkl.absensi.timezone', config('app.timezone', 'Asia/Jakarta'));
         $todayStr = Carbon::today($timezone)->toDateString();
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($dailyHours, $allowRetroactive, $actorUserId, $todayStr): void {
+        \Illuminate\Support\Facades\DB::transaction(function () use ($dailyHours, $allowRetroactive, $actorUserId, $reason, $todayStr): void {
             $existingRows = $this->operationalHours()->get()->keyBy('day_of_week');
             $previousActiveDays = $this->getEffectiveHariOperasional();
             $activeSlugs = [];
@@ -380,6 +381,8 @@ class Dudi extends Model
                         'jam_pulang' => $jamPulang,
                         'effective_from' => $effectiveFrom,
                         'retroactive_confirm' => $allowRetroactive,
+                        'alasan' => $reason,
+                        'changed_at' => now()->toIso8601String(),
                     ];
                 }
 

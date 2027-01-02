@@ -219,5 +219,13 @@ interface AbsensiServiceInterface
      * @return array{records: \Illuminate\Database\Eloquent\Collection|\Illuminate\Support\Collection, stats: array<string, int>}
      */
     public function getLaporanAbsensiData(array $filters): array;
+
+    /**
+     * Resolve effective daily calendar status for a student's placement across a date range,
+     * combining DUDI operational hours and general HariLibur calendar.
+     *
+     * @return array<string, array{tanggal: string, is_effective: bool, status: string, reason: string|null, jam_masuk: string|null, jam_pulang: string|null}>
+     */
+    public function resolveStudentCalendarForRange(\App\Models\PenempatanPKL $penempatan, string $startDate, string $endDate): array;
 }
 

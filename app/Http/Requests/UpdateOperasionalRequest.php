@@ -27,6 +27,7 @@ class UpdateOperasionalRequest extends FormRequest
         return [
             '_daily_only'                      => ['nullable', 'boolean'],
             'retroactive_confirm'              => ['nullable', 'boolean'],
+            'alasan_perubahan'                 => ['nullable', 'string', 'max:500'],
             'jam_masuk'                        => [$requireDefault ? 'required' : 'nullable', 'date_format:H:i'],
             'batas_terlambat'                  => [$requireDefault ? 'required' : 'nullable', 'date_format:H:i', 'after_or_equal:jam_masuk'],
             'batas_sangat_terlambat'           => [$requireDefault ? 'required' : 'nullable', 'date_format:H:i', 'after_or_equal:batas_terlambat'],

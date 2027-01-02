@@ -228,7 +228,25 @@ class DudiController extends Controller
                 $data['daily_hours'],
                 $request->boolean('retroactive_confirm'),
                 \Illuminate\Support\Facades\Auth::id() !== null ? (int) \Illuminate\Support\Facades\Auth::id() : null,
+                $data['alasan_perubahan'] ?? null,
             );
+
+            $timezone = (string) config('pkl.absensi.timezone', 'Asia/Jakarta');
+            $dudi->load('operationalHours');
+            \App\Models\Absensi::query()
+                ->whereHas('penempatanPKL', fn ($q) => $q->where('dudi_id', $dudi->id))
+                ->whereIn('status', [\App\Enums\AbsensiStatus::ALPHA->value, 'alfa'])
+                ->whereNull('jam_masuk')
+                ->whereNull('jam_keluar')
+                ->get()
+                ->each(function (\App\Models\Absensi $row) use ($dudi, $timezone): void {
+                    $tgl = $row->tanggal->format('Y-m-d');
+                    if (\App\Models\HariLibur::isHoliday($tgl) || ! $dudi->isHariOperasionalOnDate(\Carbon\Carbon::parse($tgl, $timezone))) {
+                        $row->delete();
+                    }
+                });
+
+            app(\App\Services\Interfaces\PenilaianServiceInterface::class)->recalculateForScope(dudiId: $dudi->id);
         }
 
         return redirect()

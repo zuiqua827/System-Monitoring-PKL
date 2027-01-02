@@ -219,6 +219,11 @@ Route::middleware(['auth', 'verified', 'role:Super Admin'])->prefix('admin')->na
     // Kelengkapan Data Master & Import Massal
     Route::get('/kelengkapan-data', [\App\Http\Controllers\Admin\KelengkapanDataController::class, 'index'])->name('kelengkapan.index');
     Route::post('/kelengkapan-data/import', [\App\Http\Controllers\Admin\KelengkapanDataController::class, 'import'])->name('kelengkapan.import');
+
+    // Kalender Umum / Hari Libur & Monitoring Jadwal DUDI
+    Route::get('/kalender-libur', [\App\Http\Controllers\Admin\HariLiburController::class, 'index'])->name('hari-libur.index');
+    Route::post('/kalender-libur', [\App\Http\Controllers\Admin\HariLiburController::class, 'store'])->name('hari-libur.store');
+    Route::delete('/kalender-libur/{hari_libur}', [\App\Http\Controllers\Admin\HariLiburController::class, 'destroy'])->name('hari-libur.destroy');
 });
 
 /*

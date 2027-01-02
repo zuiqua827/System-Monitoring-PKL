@@ -108,6 +108,13 @@
                 <hr class="my-8 border-slate-200">
 
                 @include('dudi.operasional._daily-hours-table', ['dailySchedules' => $dailySchedules])
+
+                <div class="mt-6">
+                    <label for="alasan_perubahan" class="block text-sm font-semibold text-slate-700">Alasan Perubahan Jadwal (Opsional)</label>
+                    <input type="text" name="alasan_perubahan" id="alasan_perubahan" value="{{ old('alasan_perubahan') }}"
+                           placeholder="Contoh: Penyesuaian jam kerja bulan Januari / Sabtu masuk setengah hari"
+                           class="mt-1.5 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500">
+                </div>
             </div>
             
             <div class="flex justify-end gap-3 rounded-b-2xl bg-slate-50 px-6 py-4">
